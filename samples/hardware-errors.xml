@@ -1,0 +1,10 @@
+<!-- Hardware error reports (WHEA): a corrected PCIe error (a warning), an uncorrected processor
+     error (an error), and a graphics driver reset.
+     UNCONFIRMED: all three are written from Microsoft's documented formats, not copied from
+     real entries; the PC this was developed on had none. Replace them with scrubbed real
+     entries when available. -->
+<Events>
+<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-WHEA-Logger' Guid='{c26c4f3c-3f66-4e99-8f8a-39405cfed220}'/><EventID>17</EventID><Version>1</Version><Level>3</Level><TimeCreated SystemTime='2025-10-11T12:00:00.0000000Z'/><EventRecordID>1301</EventRecordID><Channel>System</Channel><Computer>EXAMPLE-PC</Computer><Security UserID='S-1-5-19'/></System><EventData><Data Name='ErrorSource'>4</Data><Data Name='PrimaryBusNumber'>0x1</Data><Data Name='PrimaryDeviceNumber'>0x0</Data><Data Name='PrimaryFunctionNumber'>0x0</Data><Data Name='PrimaryDeviceName'>PCI\VEN_1111&amp;DEV_2222&amp;SUBSYS_33334444&amp;REV_A1</Data></EventData></Event>
+<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-WHEA-Logger' Guid='{c26c4f3c-3f66-4e99-8f8a-39405cfed220}'/><EventID>18</EventID><Version>0</Version><Level>2</Level><TimeCreated SystemTime='2025-10-12T08:30:00.0000000Z'/><EventRecordID>1302</EventRecordID><Channel>System</Channel><Computer>EXAMPLE-PC</Computer><Security UserID='S-1-5-19'/></System><EventData><Data Name='ErrorSource'>3</Data><Data Name='ApicId'>4</Data><Data Name='MCABank'>5</Data><Data Name='ErrorType'>10</Data></EventData></Event>
+<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Display'/><EventID Qualifiers='0'>4101</EventID><Version>0</Version><Level>3</Level><TimeCreated SystemTime='2025-10-13T21:45:00.0000000Z'/><EventRecordID>1303</EventRecordID><Channel>System</Channel><Computer>EXAMPLE-PC</Computer><Security/></System><EventData><Data>examplegfx</Data><Data></Data></EventData></Event>
+</Events>

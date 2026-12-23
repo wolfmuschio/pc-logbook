@@ -1,0 +1,59 @@
+using System.Drawing.Drawing2D;
+
+namespace PcLogbook.Ui;
+
+/// <summary>
+/// The three small pictures that go with the words Problem, Change and Note. They are drawn
+/// here, not loaded from files, and differ in shape as well as colour.
+/// </summary>
+static class Icons
+{
+    public const int Problem = 0, Change = 1, Note = 2;
+
+    public static ImageList Create(int size)
+    {
+        var list = new ImageList { ImageSize = new Size(size, size), ColorDepth = ColorDepth.Depth32Bit };
+        list.Images.Add(Draw(size, DrawProblem));
+        list.Images.Add(Draw(size, DrawChange));
+        list.Images.Add(Draw(size, DrawNote));
+        return list;
+    }
+
+    public static int For(Row row) => row.IsNote ? Note : row.Kind == EntryKind.Problem ? Problem : Change;
+
+    static Bitmap Draw(int size, Action<Graphics, float> paint)
+    {
+        var bitmap = new Bitmap(size, size);
+        using var g = Graphics.FromImage(bitmap);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        paint(g, size);
+        return bitmap;
+    }
+
+    /// <summary>A triangle with an exclamation mark.</summary>
+    static void DrawProblem(Graphics g, float s)
+    {
+        using var fill = new SolidBrush(Color.FromArgb(200, 80, 20));
+        g.FillPolygon(fill, [new PointF(s / 2, s * 0.06f), new PointF(s * 0.97f, s * 0.92f), new PointF(s * 0.03f, s * 0.92f)]);
+        using var mark = new SolidBrush(Color.White);
+        g.FillRectangle(mark, s * 0.44f, s * 0.36f, s * 0.12f, s * 0.30f);
+        g.FillRectangle(mark, s * 0.44f, s * 0.72f, s * 0.12f, s * 0.11f);
+    }
+
+    /// <summary>A round dot.</summary>
+    static void DrawChange(Graphics g, float s)
+    {
+        using var fill = new SolidBrush(Color.FromArgb(30, 100, 190));
+        g.FillEllipse(fill, s * 0.19f, s * 0.19f, s * 0.62f, s * 0.62f);
+    }
+
+    /// <summary>A sheet of paper with lines.</summary>
+    static void DrawNote(Graphics g, float s)
+    {
+        using var fill = new SolidBrush(Color.FromArgb(40, 130, 70));
+        g.FillRectangle(fill, s * 0.16f, s * 0.08f, s * 0.68f, s * 0.84f);
+        using var line = new Pen(Color.White, Math.Max(1f, s / 12f));
+        foreach (var y in new[] { 0.32f, 0.52f, 0.72f })
+            g.DrawLine(line, s * 0.28f, s * y, s * 0.72f, s * y);
+    }
+}

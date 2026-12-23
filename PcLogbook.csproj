@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- No PackageReference items, by design: the app uses only .NET and Windows. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>pclogbook</AssemblyName>
+    <RootNamespace>PcLogbook</RootNamespace>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The self-test's sample events travel inside the exe. All are made up or scrubbed. -->
+    <EmbeddedResource Include="samples\*.xml" LogicalName="samples/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+</Project>
