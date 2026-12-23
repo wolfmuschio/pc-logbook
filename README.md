@@ -61,24 +61,56 @@ and has no third-party packages.
 
 ## Getting it
 
-There is no installer yet. To build it you need Windows 10 or 11 and the
-[.NET 10 SDK](https://dotnet.microsoft.com/download).
+You need Windows 10 or 11 (64-bit).
+
+1. **Download** `pclogbook-<version>-win-x64.zip` from the
+   [latest release](https://github.com/wolfmuschio/pc-logbook/releases/latest) and unzip it
+   somewhere it can stay. There is no installer; the app is one small exe.
+2. **Install Microsoft's .NET 10 Desktop Runtime** if you don't have it. It isn't bundled, so
+   that you get it [from Microsoft](https://dotnet.microsoft.com/download/dotnet/10.0) and not
+   from here. If it's missing, Windows offers the download when you start the app.
+3. **Run `pclogbook.exe`.** The first run reads back as far as Windows' logs go, usually several
+   months.
+
+**The exe isn't signed.** Signing costs money every year and this is a free hobby project. So the
+first time you run it, Windows shows "Windows protected your PC"; choose "More info", then "Run
+anyway". Some antivirus tools are also wary of unsigned downloads.
+
+To try it without touching your own data, open it on a made-up PC:
+
+```powershell
+.\pclogbook.exe --demo
+```
+
+### Checking the download
+
+The exe is built by GitHub from the public source, not on anyone's PC. The
+[build recipe](.github/workflows/release.yml) is in the repository, and each release names the
+commit it was built from. Two checks, if you want them:
+
+- **The file is the one that was released.** This prints the zip's SHA-256, which should match
+  the `.sha256` file beside it on the release page:
+
+  ```powershell
+  Get-FileHash .\pclogbook-0.1.0-win-x64.zip -Algorithm SHA256
+  ```
+
+- **GitHub built it from this repository.** With the [GitHub CLI](https://cli.github.com)
+  installed:
+
+  ```powershell
+  gh attestation verify .\pclogbook-0.1.0-win-x64.zip --repo wolfmuschio/pc-logbook
+  ```
+
+### Building it yourself
+
+With the [.NET 10 SDK](https://dotnet.microsoft.com/download):
 
 ```powershell
 dotnet build -c Release
 ```
 
-```powershell
-.\bin\Release\net10.0-windows\pclogbook.exe
-```
-
-The first run reads back as far as Windows' logs go, usually several months.
-
-To try it without touching your own data, open it on a made-up PC:
-
-```powershell
-.\bin\Release\net10.0-windows\pclogbook.exe --demo
-```
+The exe is then at `bin\Release\net10.0-windows\pclogbook.exe`.
 
 ## Using it
 
@@ -88,12 +120,13 @@ To try it without touching your own data, open it on a made-up PC:
   two snapshots can only be placed between them. This is off until you turn it on:
 
   ```powershell
-  .\bin\Release\net10.0-windows\pclogbook.exe --signin on
+  .\pclogbook.exe --signin on
   ```
 
   It adds one entry for your user account (under `HKCU\...\Run`) that takes a snapshot and
   exits; it shows nothing and takes about a third of a second. `--signin off` removes it, and
-  `--signin status` says whether it is on.
+  `--signin status` says whether it is on. The entry records where the exe is, so put the exe
+  somewhere it can stay first; if you move it later, run `--signin on` again from its new place.
 - **Add a note** when you change something by hand. Do it at the time; it is the part of the
   record nothing else can supply.
 - **Hide** an entry that is only noise for you. It stays in the files and can be shown again.
@@ -110,6 +143,7 @@ To try it without touching your own data, open it on a made-up PC:
 | `--look` | Print what the PC's logs hold right now; saves nothing |
 | `--signin on`, `off`, `status` | The sign-in snapshot, as above |
 | `--selftest` | Run the built-in tests |
+| `--version` | Print the version and the commit it was built from |
 | `--preview <folder>` | Draw each screen, with the made-up PC, to PNG files |
 
 Add `--data <folder>` to any of them to use a different data folder.

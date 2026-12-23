@@ -50,6 +50,7 @@ static class Program
                 ["--snapshot"] => SnapshotOnly(store),
                 ["--look"] => Look(),
                 ["--selftest"] => SelfTest.Run(),
+                ["--version"] => PrintVersion(),
                 ["--signin", var what] => SignInCommand(what, dataFolder is null ? null : store.Folder),
                 _ => Usage(),
             };
@@ -79,9 +80,27 @@ static class Program
               pclogbook --signin off    remove that sign-in entry
               pclogbook --signin status say whether it is on
               pclogbook --selftest      run the built-in tests
+              pclogbook --version       print the version and the commit it was built from
             Add  --data <folder>  to any of these to use a data folder other than the usual one.
             """);
         return 2;
+    }
+
+    // ---- Version ------------------------------------------------------------------------------
+
+    // The build writes "0.1.0+<commit>" when it runs inside the repository, "0.1.0" otherwise.
+    static readonly string BuiltAs = System.Reflection.CustomAttributeExtensions
+        .GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Program).Assembly)
+        ?.InformationalVersion ?? "unknown";
+
+    /// <summary>The version number alone, as shown in the window's title.</summary>
+    public static string Version => BuiltAs.Split('+')[0];
+
+    static int PrintVersion()
+    {
+        var commit = BuiltAs.Contains('+') ? BuiltAs[(BuiltAs.IndexOf('+') + 1)..] : null;
+        Console.WriteLine("PC logbook " + Version + (commit is null ? "" : ", built from commit " + commit));
+        return 0;
     }
 
     // ---- Commands -----------------------------------------------------------------------------
@@ -96,7 +115,7 @@ static class Program
             // Another copy is writing, or the folder can't be written. Show what is saved anyway.
             statusText = "The PC couldn't be checked just now: " + Store.Shown(e.Message);
         }
-        Application.Run(new Ui.MainForm(store, statusText + "   Data folder: " + Store.Shown(store.Folder)));
+        Application.Run(new Ui.MainForm(store, statusText + "   Data folder: " + Store.Shown(store.Folder)) { Text = "PC logbook " + Version });
         return 0;
     }
 
@@ -109,7 +128,7 @@ static class Program
         {
             var store = new Store(folder);
             Demo.Fill(store);
-            Application.Run(new Ui.MainForm(store, "A made-up PC, with its \"today\" set to 20 March 2025. Nothing here is saved, and your own data isn't touched.", () => Demo.NowUtc, madeUp: true));
+            Application.Run(new Ui.MainForm(store, "A made-up PC, with its \"today\" set to 20 March 2025. Nothing here is saved, and your own data isn't touched.", () => Demo.NowUtc, madeUp: true) { Text = "PC logbook " + Version + " (made-up PC)" });
             return 0;
         }
         finally

@@ -35,7 +35,8 @@ A change that breaks any of these is a bug, and worth reporting as one.
 Please report security problems privately, not in a public issue: on the repository's
 **Security** tab, choose **Report a vulnerability**.
 
-Useful to include: what you did, what happened, what you expected, and the app's version or
+Useful to include: what you did, what happened, what you expected, and the app's version (in
+the window's title, or from `pclogbook --version`) or
 commit. Please leave out your PC's name, serial numbers and anything else you wouldn't want
 published; none of it is needed.
 

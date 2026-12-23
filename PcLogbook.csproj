@@ -10,6 +10,8 @@
     <AssemblyName>pclogbook</AssemblyName>
     <RootNamespace>PcLogbook</RootNamespace>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- The release recipe checks that a version tag (v0.1.0) matches this. -->
+    <Version>0.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
