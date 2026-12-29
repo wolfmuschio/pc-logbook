@@ -299,7 +299,7 @@ sealed class Store(string folder)
     // ---- Files --------------------------------------------------------------------------------
 
     /// <summary>Writes a new file beside the old one, makes sure it's on the disk, then swaps it in.</summary>
-    void WriteSafely(string path, string content)
+    internal void WriteSafely(string path, string content)
     {
         Directory.CreateDirectory(Folder);
         var temp = path + ".tmp";

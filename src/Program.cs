@@ -51,6 +51,8 @@ static class Program
                 ["--look"] => Look(),
                 ["--selftest"] => SelfTest.Run(),
                 ["--version"] => PrintVersion(),
+                ["--readings", "look", var folder] => ReadingsLook(store, folder),
+                ["--readings", var what] => ReadingsCommand(store, what),
                 ["--signin", var what] => SignInCommand(what, dataFolder is null ? null : store.Folder),
                 _ => Usage(),
             };
@@ -81,6 +83,12 @@ static class Program
               pclogbook --signin status say whether it is on
               pclogbook --selftest      run the built-in tests
               pclogbook --version       print the version and the commit it was built from
+              pclogbook --readings look <folder>
+                                        look at a gamestats data folder and say what could be imported
+                                        from it; stores nothing. Turning readings on is done in the window.
+              pclogbook --readings status|off|remove|remove-names
+                                        say what is set and stored; stop importing; remove everything
+                                        imported; remove only the game names
             Add  --data <folder>  to any of these to use a data folder other than the usual one.
             """);
         return 2;
@@ -234,6 +242,59 @@ static class Program
                 if (current is null) Console.WriteLine("Off.");
                 else if (current == wanted) Console.WriteLine("On: " + current);
                 else Console.WriteLine($"On, but for a different place or data folder:\n  {current}\nRun --signin on to point it here.");
+                return 0;
+            default:
+                return Usage();
+        }
+    }
+
+    // ---- Readings recorded by gamestats (optional) --------------------------------------------
+
+    static int ReadingsLook(Store store, string folder)
+    {
+        var settings = new ReadingsStore(store).LoadSettings();
+        var report = ReadingsImport.Run(store, folder, save: false, settings.ImportNames, DateTime.UtcNow, ReadingsFolder.Probe.Windows);
+        foreach (var line in report.Lines()) Console.WriteLine(Store.Shown(line));
+        return report.Problem is null && report.Readable > 0 ? 0 : 1;
+    }
+
+    static int ReadingsCommand(Store store, string what)
+    {
+        var readings = new ReadingsStore(store);
+        var settings = readings.LoadSettings();
+        switch (what)
+        {
+            case "status":
+                Console.WriteLine(settings.On ? "On." : "Off.");
+                if (settings.Folder is not null)
+                    Console.WriteLine($"Folder: {Store.Shown(settings.Folder)}{(settings.FolderIsConfirmed ? "" : " (not confirmed, so nothing is imported from it)")}");
+                Console.WriteLine($"Game names: {(settings.ImportNames ? "imported" : "not imported")}, {(settings.ExportNames ? "included in exports" : "left out of exports")}.");
+                var sessions = readings.LoadSessions();
+                Console.WriteLine($"Stored: {sessions.Count} session summaries ({sessions.Count(s => s.Name is not null)} with a name), and readings before {readings.LoadWindows().Count(w => w.Readings.Count > 0)} problem(s).");
+                if (readings.LoadReport() is { } last)
+                {
+                    Console.WriteLine($"Last import, {Local(last.AtUtc):yyyy-MM-dd HH:mm}:");
+                    foreach (var line in last.Lines) Console.WriteLine("  " + Store.Shown(line));
+                }
+                return 0;
+            case "off":
+                using (store.Lock())
+                {
+                    settings.On = false;
+                    readings.SaveSettings(settings);
+                }
+                Console.WriteLine("Off. Nothing more will be imported. What was imported before is kept; --readings remove deletes it.");
+                return 0;
+            case "remove":
+                using (store.Lock()) readings.RemoveAll();
+                Console.WriteLine("Every imported session summary and reading has been removed.");
+                return 0;
+            case "remove-names":
+                int removed;
+                using (store.Lock()) removed = readings.RemoveNames();
+                Console.WriteLine($"The game's name was removed from {removed} session(s). The summaries and readings are kept.");
+                if (settings.On && settings.ImportNames)
+                    Console.WriteLine("Names are still set to be imported, so they will be filled in again at the next snapshot. Turn that off in the window first.");
                 return 0;
             default:
                 return Usage();

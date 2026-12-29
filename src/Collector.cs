@@ -27,7 +27,10 @@ static class Collector
     {
         using var _ = store.Lock();
         var (now, fromLogs, notes) = ReadPc();
-        return Save(store, now, fromLogs, notes);
+        var result = Save(store, now, fromLogs, notes);
+        // After the timeline is saved, so that the problems just found can be matched to sessions.
+        ReadingsImport.AtSnapshot(store, result.Notes);
+        return result;
     }
 
     /// <summary>

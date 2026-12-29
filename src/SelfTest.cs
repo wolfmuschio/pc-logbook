@@ -8,7 +8,7 @@ namespace PcLogbook;
 /// third-party package. They run the parsers on the sample entries saved inside the exe, and
 /// never read from the PC.
 /// </summary>
-static class SelfTest
+static partial class SelfTest
 {
     static int failed, passed;
 
@@ -29,6 +29,7 @@ static class SelfTest
         WhatHappenedAfter();
         StabilityView();
         ReviewFixes();
+        Readings();
         Exporting();
         BadInput();
         NothingPersonal();
