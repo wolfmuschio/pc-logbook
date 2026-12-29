@@ -102,14 +102,14 @@ commit it was built from. Two checks, if you want them:
   the `.sha256` file beside it on the release page:
 
   ```powershell
-  Get-FileHash .\pclogbook-0.1.0-win-x64.zip -Algorithm SHA256
+  Get-FileHash .\pclogbook-0.2.0-win-x64.zip -Algorithm SHA256
   ```
 
 - **GitHub built it from this repository.** With the [GitHub CLI](https://cli.github.com)
   installed:
 
   ```powershell
-  gh attestation verify .\pclogbook-0.1.0-win-x64.zip --repo wolfmuschio/pc-logbook
+  gh attestation verify .\pclogbook-0.2.0-win-x64.zip --repo wolfmuschio/pc-logbook
   ```
 
 ### Building it yourself
@@ -172,7 +172,7 @@ game was running" is kept) and one to include it in exports.
 deletes everything that was copied; **Remove imported names…** deletes only the names.
 
 **What can be read.** Session files must say which version of the format they are, which
-gamestats does from the version after 0.1.0. Sessions recorded before that are not imported.
+gamestats does from version 0.1.1. Sessions recorded before that are not imported.
 gamestats keeps a session's readings for 180 days; the logbook's copy stays until you remove it.
 
 **It is careful with that folder.** Only an ordinary folder on a local disk is accepted
