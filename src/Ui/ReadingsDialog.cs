@@ -188,28 +188,56 @@ sealed class ReadingsDialog : Form
         if (looked is null || looked != Chosen) return;
         var chosen = looked;
         ImportReport? done = null;
-        Busy(() =>
+        // Two steps, so that what the window says afterwards is true whichever one fails.
+        var on = new ReadingsSettings { On = true, Folder = chosen, ConfirmedFolder = chosen, ImportNames = importNames.Checked, ExportNames = exportNames.Checked };
+        if (!Busy(() => { using var _ = store.Lock(attempts: 8); readings.SaveSettings(on); settings = on; })) { Synchronise(); return; }
+        var imported = Busy(() => done = Import(chosen), "Readings are now on, but the first import couldn't be finished. It will be tried again at the next snapshot.");
+        if (imported && done is not null) Show("Turned on. Imported just now:", done.Lines());
+        else report.Text = "Turned on. The first import couldn't be finished; it will be tried again at the next snapshot.";
+        Synchronise();
+    }
+
+    /// <summary>
+    /// An import that stores. It takes the data folder's lock itself, and only while it stores,
+    /// so it must not be called with the lock held. Just before storing it asks again what is set.
+    /// </summary>
+    ImportReport Import(string from)
+    {
+        var done = ReadingsImport.Run(store, from, save: true, settings.ImportNames, now(), ReadingsFolder.Probe.Windows, () =>
         {
-            using var _ = store.Lock(attempts: 8);
-            settings = new ReadingsSettings { On = true, Folder = chosen, ConfirmedFolder = chosen, ImportNames = importNames.Checked, ExportNames = exportNames.Checked };
-            readings.SaveSettings(settings);
-            done = ReadingsImport.Run(store, chosen, save: true, settings.ImportNames, now(), ReadingsFolder.Probe.Windows);
-            readings.SaveReport(done);
+            var set = readings.LoadSettings();
+            return (set.On && set.FolderIsConfirmed, set.ImportNames);
         });
-        if (done is not null) Show("Turned on. Imported just now:", done.Lines());
+        using var _ = store.Lock(attempts: 8);
+        readings.SaveReport(done);
+        return done;
+    }
+
+    /// <summary>Saves a changed copy of the settings. What the window holds changes only if the save worked.</summary>
+    bool Save(Action<ReadingsSettings> change) => Busy(() =>
+    {
+        using var _ = store.Lock(attempts: 8);
+        var next = new ReadingsSettings { On = settings.On, Folder = settings.Folder, ConfirmedFolder = settings.ConfirmedFolder, ImportNames = settings.ImportNames, ExportNames = settings.ExportNames };
+        change(next);
+        readings.SaveSettings(next);
+        settings = next;
+    });
+
+    /// <summary>Puts the tick-boxes and the status line back in step with what is really set.</summary>
+    void Synchronise()
+    {
+        filling = true;
+        importNames.Checked = settings.ImportNames;
+        exportNames.Checked = settings.ExportNames;
+        filling = false;
         Refill();
     }
 
     void TurnOff()
     {
-        Busy(() =>
-        {
-            using var _ = store.Lock(attempts: 8);
-            settings.On = false;
-            readings.SaveSettings(settings);
-        });
-        report.Text = "Turned off. Nothing more will be imported. What was imported before is kept until you remove it.";
-        Refill();
+        if (Save(s => s.On = false))
+            report.Text = "Turned off. Nothing more will be imported. What was imported before is kept until you remove it.";
+        Synchronise();
     }
 
     /// <summary>A name switch was ticked or cleared. It takes effect at once; nothing already stored is removed.</summary>
@@ -217,19 +245,13 @@ sealed class ReadingsDialog : Form
     {
         ImportReport? done = null;
         var fill = importNames.Checked && !settings.ImportNames && settings.On && settings.FolderIsConfirmed;
-        Busy(() =>
-        {
-            using var _ = store.Lock(attempts: 8);
-            settings.ImportNames = importNames.Checked;
-            settings.ExportNames = exportNames.Checked;
-            readings.SaveSettings(settings);
-            if (!fill) return;
-            // Names are filled in for sessions imported before, where gamestats still has their files.
-            done = ReadingsImport.Run(store, settings.Folder!, save: true, importNames: true, now(), ReadingsFolder.Probe.Windows);
-            readings.SaveReport(done);
-        });
-        if (done is not null) Show("Names are now imported. Just now:", done.Lines());
-        Refill();
+        var (wantImport, wantExport) = (importNames.Checked, exportNames.Checked);
+        // If the save fails, the tick-boxes go back to what is really set.
+        if (!Save(s => { s.ImportNames = wantImport; s.ExportNames = wantExport; })) { Synchronise(); return; }
+        // Names are filled in for sessions imported before, where gamestats still has their files.
+        if (fill && Busy(() => done = Import(settings.Folder!), "Names will be imported from now on, but filling in the earlier ones couldn't be finished. It will be tried again at the next snapshot.") && done is not null)
+            Show("Names are now imported. Just now:", done.Lines());
+        Synchronise();
     }
 
     void Remove()
@@ -240,7 +262,7 @@ sealed class ReadingsDialog : Form
             "though whatever gamestats still holds can be imported again.",
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.OK) return;
-        Busy(() => { using var _ = store.Lock(attempts: 8); readings.RemoveAll(); });
+        if (!Busy(() => { using var _ = store.Lock(attempts: 8); readings.RemoveAll(); }, "Removing couldn't be finished, so some of what was imported may still be there. Try again.")) { Synchronise(); return; }
         report.Text = "Everything imported has been removed." + (settings.On ? " Readings are still on, so the next snapshot imports again; turn them off to stop that." : "");
         Refill();
     }
@@ -253,32 +275,29 @@ sealed class ReadingsDialog : Form
             Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
         if (answer != DialogResult.OK) return;
         var removed = 0;
-        Busy(() =>
-        {
-            using var _ = store.Lock(attempts: 8);
-            settings.ImportNames = false;
-            readings.SaveSettings(settings);
-            removed = readings.RemoveNames();
-        });
-        filling = true;
-        importNames.Checked = settings.ImportNames;
-        filling = false;
-        report.Text = $"The game's name was removed from {removed} session(s).";
-        Refill();
+        // Importing names is switched off first, so that a failure after it can't bring names back.
+        if (Save(s => s.ImportNames = false)
+            && Busy(() => { using var _ = store.Lock(attempts: 8); removed = readings.RemoveNames(); }, "Importing names is now off, but the stored names couldn't be removed. Try again."))
+            report.Text = $"The game's name was removed from {removed} session(s).";
+        Synchronise();
     }
 
-    /// <summary>Runs something that reads or writes files, and says plainly if it couldn't.</summary>
-    void Busy(Action work)
+    /// <summary>
+    /// Runs something that reads or writes files. True if it worked; otherwise it says plainly
+    /// what didn't happen, and the caller must not then say that it did.
+    /// </summary>
+    bool Busy(Action work, string failed = "That couldn't be done, so nothing was changed.")
     {
         try
         {
             UseWaitCursor = true;
             work();
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            MessageBox.Show(this, "That couldn't be done, so nothing was changed.\n\n" + Store.Shown(e.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            settings = readings.LoadSettings();
+            MessageBox.Show(this, failed + "\n\n" + Store.Shown(e.Message), Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
         }
         finally { UseWaitCursor = false; }
     }

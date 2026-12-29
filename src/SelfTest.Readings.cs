@@ -165,11 +165,11 @@ static partial class SelfTest
             path => folders.TryGetValue(path.TrimEnd('\\'), out var a) ? a : null);
         bool Refused(string folder, string saying = "") => ReadingsFolder.Problem(folder, probe) is { } why && why.Contains(saying);
 
-        Check("folder: an ordinary folder on a built-in drive is accepted", ReadingsFolder.Problem(@"C:\Apps\gamestats\data", probe) is null && ReadingsFolder.Problem(@"c:\apps\gamestats\data\", probe) is null);
+        Check("folder: an ordinary folder on a local disk is accepted", ReadingsFolder.Problem(@"C:\Apps\gamestats\data", probe) is null && ReadingsFolder.Problem(@"c:\apps\gamestats\data\", probe) is null);
         Check("folder: a network path is refused", Refused(@"\\server\share\data", "Network") && Refused(@"\\192.0.2.1\c$\data", "Network"));
         Check("folder: a device path is refused", Refused(@"\\?\C:\Apps\gamestats\data") && Refused(@"\\.\C:\Apps\gamestats\data") && Refused(@"\\?\UNC\server\share"));
         Check("folder: a mapped network drive is refused", Refused(@"N:\data", "Network drives"));
-        Check("folder: a removable drive is refused", Refused(@"R:\data", "removable"));
+        Check("folder: a removable drive is refused", Refused(@"R:\data", "memory sticks"));
         Check("folder: a drive that isn't there is refused", Refused(@"Q:\data"));
         Check("folder: a relative path, or one with \"..\" in it, is refused", Refused("data") && Refused(@"C:data") && Refused(@"C:\Apps\..\Apps\gamestats\data", "in full"));
         Check("folder: a path with a second colon (a hidden stream) is refused", Refused(@"C:\Apps\gamestats\data:stream"));
@@ -186,7 +186,7 @@ static partial class SelfTest
     static void Importing()
     {
         var root = Path.Combine(Path.GetTempPath(), "pclogbook-selftest-" + Guid.NewGuid().ToString("N"));
-        // The temporary folder stands in for a built-in drive, wherever the tests happen to run.
+        // The temporary folder stands in for a local disk, wherever the tests happen to run.
         var probe = new ReadingsFolder.Probe(_ => DriveType.Fixed, path => Directory.Exists(path) ? FileAttributes.Directory : null);
         try
         {
@@ -280,17 +280,54 @@ static partial class SelfTest
 
             var mixed = Run(save: true);
             bool Skipped(string saying, int count = 1) => mixed.FilesSkipped.Any(s => s.Key.Contains(saying) && s.Value == count);
-            Check("import: one bad file doesn't stop the rest", mixed is { Added: 1, Problem: null } && readings.LoadSessions().Count == 2);
+            Check("import: one bad file doesn't stop the rest", mixed is { Added: 2, Problem: null } && readings.LoadSessions().Count == 3);
             Check("import: a file with no version is counted and not read", Skipped("doesn't say which version"));
             Check("import: a file of an unknown version is counted and not read", Skipped("different version"));
             Check("import: files that aren't sessions are counted and not read", Skipped("not a gamestats session file", 2));
             Check("import: a file written moments ago is left for next time", Skipped("last two minutes"));
-            Check("import: a file ending in half a line is left for next time", Skipped("half a line"));
+            // The PC stopped while a line was being written: the session is kept, without that line.
+            Check("import: a quiet file whose last line was cut off is imported without that line",
+                mixed.LinesSkipped.Single(l => l.Key.Contains("cut off")).Value == 1
+                && readings.LoadSessions().Single(s => s.StartUtc == SessionStart.AddHours(-7)) is { Readings: 9 });
             Check("import: a file kept in the cloud is never opened", Skipped("cloud"));
             Check("import: a file larger than a session can be is never opened", Skipped("larger than"));
             Check("import: the changed file is still refused", Skipped("first copy stands"));
-            Check("import: files of other kinds, and folders inside, are not looked at", mixed.FilesSkipped.Values.Sum() == 9 && readings.LoadSessions().All(s => s.StartUtc >= SessionStart.AddDays(-1)));
+            Check("import: files of other kinds, and folders inside, are not looked at", mixed.FilesSkipped.Values.Sum() == 8 && readings.LoadSessions().All(s => s.StartUtc >= SessionStart.AddDays(-1)));
             Check("import: every line of the report is in plain words, with no path in it", mixed.Lines().All(l => !l.Contains(root, StringComparison.OrdinalIgnoreCase) && !l.Contains(":\\")));
+
+            // A file another program still holds open: the folder's listing can show an old time for it.
+            var open = Path.Combine(sessions, "open.jsonl");
+            using (var writer = new FileStream(open, FileMode.Create, FileAccess.Write, FileShare.ReadWrite | FileShare.Delete))
+            {
+                writer.Write(Encoding.UTF8.GetBytes(Session(GoodHeader.Replace("20:00:00+00:00", "15:00:00+00:00"), 10)));
+                writer.Flush();
+                Check("import: a file being written right now is left alone, whatever the folder's listing says",
+                    ReadingsImport.Run(store, data, false, false, DateTime.UtcNow, probe).FilesSkipped.Any(s => s.Key.Contains("last two minutes") && s.Value == 1));
+            }
+            File.Delete(open);
+
+            // The logbook's own file with a line repeated, by hand or by a bad copy.
+            var own = Path.Combine(store.Folder, "readings-sessions.jsonl");
+            var ownText = File.ReadAllText(own);
+            File.AppendAllText(own, File.ReadLines(own).First() + "\n");
+            Check("import: a repeated line in the logbook's own file doesn't stop an import", Run(save: true) is { Added: 0, Problem: null });
+            File.WriteAllText(own, ownText);
+
+            // What the window did while the import was reading stands.
+            var late2 = Put("20261217-200000-Late.jsonl", Session(GoodHeader.Replace("2026-12-20T20", "2026-12-17T20"), 10).Replace("2026-12-20T20", "2026-12-17T20"));
+            var storedCount = readings.LoadSessions().Count;
+            var off = ReadingsImport.Run(store, data, true, true, ReadingsNow, probe, () => (false, false));
+            Check("import: turned off while it was reading, it stores nothing and says so",
+                off is { Stored: false, StoppedEarly: not null } && readings.LoadSessions().Count == storedCount);
+            var noNames = ReadingsImport.Run(store, data, true, true, ReadingsNow, probe, () => (true, false));
+            Check("import: names switched off while it was reading are not stored",
+                noNames is { Added: 1 } && readings.LoadSessions().Count == storedCount + 1 && readings.LoadSessions().All(s => s.Name is null));
+            File.Delete(late2);
+
+            // A save that was cut short leaves a temporary copy; removing takes it along.
+            File.WriteAllText(own + ".tmp", "{\"name\":\"Example Game\"}\n");
+            readings.RemoveNames();
+            Check("import: removing names also removes a leftover temporary copy", !File.Exists(own + ".tmp"));
 
             Check("import: a folder that can't be used gives one message and stores nothing",
                 ReadingsImport.Run(store, @"\\server\share\data", true, false, ReadingsNow, probe) is { Problem: not null, Added: 0 } bad && bad.Lines().Count == 1);

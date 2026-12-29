@@ -40,8 +40,10 @@ A change that breaks any of these is a bug, and worth reporting as one.
 This is the one place where the logbook takes in files it didn't write, so those files are
 treated as untrusted: they may be the wrong folder, half-written, or made to cause trouble.
 
-- **Only an ordinary folder on a built-in drive.** Network paths, device paths, mapped and
-  removable drives, links and cloud-only folders are refused before anything is opened, so
+- **Only an ordinary folder on a local disk.** Network paths, device paths, mapped network
+  drives, memory sticks, disc drives, links and cloud-only folders are refused before anything
+  is opened. A hard drive or SSD plugged in by USB counts as a local disk, because Windows
+  reports it as one. So
   "uses no network" stays true. The check is repeated before every import.
 - **Read-only.** Nothing in that folder is written, renamed, deleted or locked.
 - **Nothing a file says is followed.** No file name found inside the data is opened; the

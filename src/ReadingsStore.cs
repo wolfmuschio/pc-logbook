@@ -16,7 +16,9 @@ sealed class ReadingsSettings
     [JsonPropertyName("folder")] public string? Folder { get; set; }
     /// <summary>
     /// The folder the owner last looked at and confirmed in the window. Nothing is imported from
-    /// any other folder, so editing this file can't quietly point the logbook somewhere else.
+    /// any other folder. This catches a folder changed by mistake or by half an edit; it is not a
+    /// defence against a program that can write this file, which can set both. Such a program
+    /// already runs as the owner. Whatever the folder, it must still pass the folder check.
     /// </summary>
     [JsonPropertyName("confirmedFolder")] public string? ConfirmedFolder { get; set; }
     [JsonPropertyName("importNames")] public bool ImportNames { get; set; }
@@ -193,13 +195,17 @@ sealed class ReadingsStore(Store store)
     /// <summary>Removes every imported summary and reading. The owner's choices in settings stay.</summary>
     public void RemoveAll()
     {
+        // A save that was cut short leaves a ".tmp" copy beside the file; that goes too.
         foreach (var path in new[] { SessionsPath, WindowsPath, ReportPath })
-            if (File.Exists(path)) File.Delete(path);
+            foreach (var file in new[] { path, path + ".tmp" })
+                if (File.Exists(file)) File.Delete(file);
     }
 
     /// <summary>Removes the game names already stored, and leaves the summaries and readings. Returns how many.</summary>
     public int RemoveNames()
     {
+        // A save that was cut short may have left a copy with names in it.
+        if (File.Exists(SessionsPath + ".tmp")) File.Delete(SessionsPath + ".tmp");
         var sessions = LoadSessions();
         var named = sessions.Count(s => s.Name is not null);
         if (named > 0) SaveSessions(sessions.Select(s => s with { Name = null }));
@@ -316,9 +322,9 @@ static class ReadingsImport
         : problem.TimeUtc >= startUtc - TimeSpan.FromSeconds(5) && problem.TimeUtc <= endUtc + TimeSpan.FromSeconds(60);
 
     /// <summary>
-    /// Run at each snapshot. Imports only if the owner turned readings on and the folder is the
-    /// one they confirmed. Whatever goes wrong here is reported in a line and never stops the
-    /// snapshot.
+    /// Run after each snapshot, once the snapshot has let go of the data folder's lock. Imports
+    /// only if the owner turned readings on and the folder is the one they confirmed. Whatever
+    /// goes wrong here is reported in a line and never stops the snapshot.
     /// </summary>
     public static void AtSnapshot(Store store, List<string> notes)
     {
@@ -332,8 +338,14 @@ static class ReadingsImport
                 notes.Add("Readings: the folder isn't the one that was confirmed, so nothing was imported. Look at it and confirm it in the window.");
                 return;
             }
-            var report = Run(store, settings.Folder!, save: true, settings.ImportNames, DateTime.UtcNow, ReadingsFolder.Probe.Windows);
-            readings.SaveReport(report);
+            var folder = settings.Folder!;
+            var report = Run(store, folder, save: true, settings.ImportNames, DateTime.UtcNow, ReadingsFolder.Probe.Windows, () =>
+            {
+                // Asked again just before storing: the owner may have turned things off in the window meanwhile.
+                var now = readings.LoadSettings();
+                return (now.On && now.FolderIsConfirmed && string.Equals(now.Folder, folder, StringComparison.OrdinalIgnoreCase), now.ImportNames);
+            });
+            using (store.Lock()) readings.SaveReport(report);
             if (report.Problem is not null) notes.Add("Readings: " + report.Problem);
         }
         // Deliberately everything: reading another program's files must never be able to break the logbook itself.
@@ -343,19 +355,30 @@ static class ReadingsImport
         }
     }
 
-    public static ImportReport Run(Store store, string folder, bool save, bool importNames, DateTime nowUtc, ReadingsFolder.Probe probe)
+    /// <summary>
+    /// Looks at the folder and, if <paramref name="save"/>, stores what is new. The reading is done
+    /// without the data folder's lock, because it can take a while; the lock is taken only to
+    /// store, and what is stored is merged into what is there by then. So the caller must not hold
+    /// the lock. <paramref name="recheck"/> is asked, under the lock, whether to store at all and
+    /// whether names are still wanted.
+    /// </summary>
+    public static ImportReport Run(Store store, string folder, bool save, bool importNames, DateTime nowUtc, ReadingsFolder.Probe probe,
+        Func<(bool Store, bool Names)>? recheck = null)
     {
         var report = new ImportReport { AtUtc = nowUtc, Stored = save };
         if (ReadingsFolder.Problem(folder, probe) is { } problem) { report.Problem = problem; return report; }
 
         var readings = new ReadingsStore(store);
         var sessions = readings.LoadSessions();
-        var byStart = sessions.ToDictionary(s => s.StartUtc);
+        // By hand, not ToDictionary: a line repeated in the logbook's own file must not stop every import.
+        var byStart = new Dictionary<DateTime, ImportedSession>();
+        foreach (var s in sessions) byStart.TryAdd(s.StartUtc, s);
         var have = readings.LoadWindows().Select(w => (w.SessionId, w.ProblemId)).ToHashSet();
         var problems = store.LoadEntriesWithIds().Where(x => x.Entry.Kind == EntryKind.Problem).ToList();
         var during = problems.Where(p => !IsStop(p.Entry.Category)).Select(p => p.Entry.TimeUtc).Distinct().ToList();
         var newWindows = new List<ImportedWindow>();
-        var sessionsChanged = false;
+        var added = new List<ImportedSession>();
+        var nameFills = new Dictionary<string, string>();
         var clock = Stopwatch.StartNew();
 
         List<FileInfo> files;
@@ -377,12 +400,14 @@ static class ReadingsImport
             if (clock.Elapsed > TimeLimit) { report.StoppedEarly = "Reading took too long and was stopped; the rest will be read next time."; break; }
             if ((file.Attributes & ReadingsFolder.NeverOpened) != 0) { report.SkipFile("a link, or kept in the cloud"); continue; }
             if (file.Length > MaxFileBytes) { report.SkipFile("larger than a session file can be"); continue; }
-            if (nowUtc - file.LastWriteTimeUtc < Quiet) { report.SkipFile("written in the last two minutes, so perhaps still in use (it will be read next time)"); continue; }
 
             try
             {
                 // Read-only and fully shared: gamestats can go on writing, renaming or deleting its files.
                 using var stream = new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                // Asked of the open file, not taken from the folder's listing: while another program
+                // holds a file open, the listing can show the time and size from when it was created.
+                if (nowUtc - File.GetLastWriteTimeUtc(stream.SafeFileHandle) < Quiet) { report.SkipFile("written in the last two minutes, so perhaps still in use (it will be read next time)"); continue; }
                 var header = SessionReader.ReadHeader(stream, nowUtc);
                 if (header.Outcome != FileOutcome.Read) { report.SkipFile(Why(header.Outcome)); continue; }
 
@@ -407,8 +432,7 @@ static class ReadingsImport
                     }
                     if (wantsName)
                     {
-                        sessions[sessions.IndexOf(known)] = known with { Name = again.Name };
-                        sessionsChanged = true;
+                        nameFills[known.Id] = again.Name!;
                         report.NamesFilled++;
                     }
                     AddWindows(known.Id, again, wanted, have, newWindows, report);
@@ -418,14 +442,16 @@ static class ReadingsImport
                 stream.Position = 0;
                 var read = SessionReader.Read(stream, during, nowUtc);
                 if (read.Outcome != FileOutcome.Read) { report.SkipFile(Why(read.Outcome)); continue; }
-                if (!read.LastLineComplete) { report.SkipFile("ends in half a line, so perhaps still in use (it will be read next time)"); continue; }
+                // Nothing has written to this file for a while, so a last line cut off before its end
+                // will never be finished: the PC stopped while it was being written. That is the
+                // session most worth having, so it is kept, without that line.
+                if (!read.LastLineComplete) report.LinesSkipped[CutOff] = report.LinesSkipped.GetValueOrDefault(CutOff) + 1;
                 foreach (var (why, count) in read.LineIssues) report.LinesSkipped[why] = report.LinesSkipped.GetValueOrDefault(why) + count;
 
                 var session = new ImportedSession(ReadingsStore.SessionId(read.StartUtc), read.StartUtc, read.EndUtc, read.Seconds, read.Readings,
                     read.Average, read.Maximum, importNames ? read.Name : null, read.Sha256, read.Bytes, nowUtc);
-                sessions.Add(session);
+                added.Add(session);
                 byStart[session.StartUtc] = session;
-                sessionsChanged = true;
                 Count(report, session.StartUtc);
                 report.Added++;
                 AddWindows(session.Id, read, problems.Where(p => Matches(p.Entry, session.StartUtc, session.EndUtc)).ToList(), have, newWindows, report);
@@ -433,13 +459,42 @@ static class ReadingsImport
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { report.SkipFile("couldn't be opened"); }
         }
 
-        if (save)
+        if (save && (added.Count > 0 || nameFills.Count > 0 || newWindows.Count > 0))
         {
-            if (sessionsChanged) readings.SaveSessions(sessions);
-            readings.AddWindows(newWindows);
+            // Only now is the lock taken. Whatever the window did meanwhile (removed names, removed
+            // everything, turned readings off) stands: this adds to what is there now.
+            using var _ = store.Lock();
+            var (keep, names) = recheck?.Invoke() ?? (true, importNames);
+            if (!keep)
+            {
+                report.Stored = false;
+                report.StoppedEarly = "Readings were turned off while this ran, so nothing was stored.";
+                return report;
+            }
+            var current = readings.LoadSessions();
+            var starts = current.Select(s => s.StartUtc).ToHashSet();
+            var changed = false;
+            foreach (var session in added)
+            {
+                if (!starts.Add(session.StartUtc)) continue;
+                current.Add(names ? session : session with { Name = null });
+                changed = true;
+            }
+            for (var i = 0; names && i < current.Count; i++)
+            {
+                if (current[i].Name is not null || !nameFills.TryGetValue(current[i].Id, out var name)) continue;
+                current[i] = current[i] with { Name = name };
+                changed = true;
+            }
+            if (changed) readings.SaveSessions(current);
+            var ids = current.Select(s => s.Id).ToHashSet();
+            var stored = readings.LoadWindows().Select(w => (w.SessionId, w.ProblemId)).ToHashSet();
+            readings.AddWindows(newWindows.Where(w => ids.Contains(w.SessionId) && stored.Add((w.SessionId, w.ProblemId))).ToList());
         }
         return report;
     }
+
+    const string CutOff = "the last line of a file, cut off before its end";
 
     static void AddWindows(string sessionId, SessionFile file, List<(string Id, Entry Entry)> wanted, HashSet<(string, string)> have,
         List<ImportedWindow> newWindows, ImportReport report)

@@ -25,10 +25,15 @@ static class Collector
 
     public static SnapshotResult TakeSnapshot(Store store)
     {
-        using var _ = store.Lock();
-        var (now, fromLogs, notes) = ReadPc();
-        var result = Save(store, now, fromLogs, notes);
-        // After the timeline is saved, so that the problems just found can be matched to sessions.
+        SnapshotResult result;
+        using (store.Lock())
+        {
+            var (now, fromLogs, notes) = ReadPc();
+            result = Save(store, now, fromLogs, notes);
+        }
+        // After the timeline is saved, so that the problems just found can be matched to sessions,
+        // and after the lock is let go: reading another program's folder can take a while, and
+        // must not keep a second copy of the app waiting. The import locks only while it stores.
         ReadingsImport.AtSnapshot(store, result.Notes);
         return result;
     }

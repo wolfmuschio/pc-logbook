@@ -175,8 +175,8 @@ deletes everything that was copied; **Remove imported names…** deletes only th
 gamestats does from the version after 0.1.0. Sessions recorded before that are not imported.
 gamestats keeps a session's readings for 180 days; the logbook's copy stays until you remove it.
 
-**It is careful with that folder.** Only an ordinary folder on a built-in drive is accepted
-(no network, removable or cloud folders), nothing in it is ever changed, and every file is
+**It is careful with that folder.** Only an ordinary folder on a local disk is accepted
+(no network drives, memory sticks or cloud folders), nothing in it is ever changed, and every file is
 checked line by line. What was skipped, and why, is listed after each import.
 [SECURITY.md](SECURITY.md) has the full list.
 

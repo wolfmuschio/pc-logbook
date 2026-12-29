@@ -362,7 +362,7 @@ sealed class MainForm : Form
             lines.Add($"This was found by comparing the PC's details at two moments, so its exact time isn't known. It happened some time between {Stamp(after)} and {Stamp(row.TimeUtc)}.");
         if (row.GroupSize > 1) lines.Add($"Added together with {row.GroupSize - 1} other change{(row.GroupSize == 2 ? "" : "s")} made at the same time.");
         if (row.Attached is not null) { lines.Add(""); lines.Add("Your note: " + row.Attached); }
-        if (found is not null) { lines.Add(""); lines.AddRange(ReadingsView.Lines(found, row.TimeUtc, zone, withName: true)); }
+        if (found is not null) { lines.Add(""); lines.AddRange(ReadingsView.Lines(found, found.Window.ProblemUtc, zone, withName: true)); }
         if (row.Hidden) { lines.Add(""); lines.Add("Hidden. It is left out of the timeline and of \"What changed before this?\" until you show it again."); }
         detail.Text = string.Join(Environment.NewLine, lines);
 

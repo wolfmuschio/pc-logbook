@@ -70,7 +70,7 @@ sealed class SessionFile
     public List<Reading> Tail = [];
     /// <summary>The ten minutes of readings before each asked-for moment that falls inside the session.</summary>
     public Dictionary<DateTime, List<Reading>> Before = [];
-    /// <summary>False if the file ends in half a line: it may still be being written.</summary>
+    /// <summary>False if the file ends in half a line: it was still being written, or the PC stopped while it was.</summary>
     public bool LastLineComplete = true;
     public string Sha256 = "";
     public long Bytes;
@@ -367,7 +367,7 @@ static class ReadingsFolder
         // A network path, a device path, or anything that isn't a plain path on a lettered drive.
         // Even listing a network folder contacts another computer, and this app uses no network.
         if (!DrivePath.IsMatch(folder) || folder.IndexOf(':', 2) >= 0 || folder.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            return "Only a folder on one of this PC's own drives can be read (a path like D:\\Games\\gamestats\\data). Network and device paths are refused.";
+            return "Only a folder on one of this PC's own disks can be read (a path like D:\\Games\\gamestats\\data). Network and device paths are refused.";
         string full;
         try { full = Path.GetFullPath(folder); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException or System.Security.SecurityException) { return "That isn't a usable folder path."; }
@@ -376,7 +376,7 @@ static class ReadingsFolder
 
         var root = full[..3];
         if (probe.DriveTypeOf(root) != DriveType.Fixed)
-            return $"Drive {root[..2]} isn't one of this PC's built-in drives. Network drives and removable drives are refused.";
+            return $"Drive {root[..2]} isn't a local disk. Network drives, memory sticks and disc drives are refused.";
 
         // The folder, every folder above it, and its sessions folder: none may be a link, because a
         // link can lead anywhere, including to another computer.
