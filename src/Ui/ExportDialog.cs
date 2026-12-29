@@ -13,6 +13,8 @@ sealed class ExportDialog : Form
     readonly TimeZoneInfo zone;
     readonly Func<DateTime> now;
     readonly (string? PcName, string? UserName) names;
+    readonly Dictionary<string, string> readingTexts;
+    readonly bool namesInReadings;
 
     readonly DateTimePicker from = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd" };
     readonly DateTimePicker to = new() { Format = DateTimePickerFormat.Custom, CustomFormat = "yyyy-MM-dd" };
@@ -21,13 +23,17 @@ sealed class ExportDialog : Form
     readonly CheckBox changes = new() { Text = "C&hanges the app noticed", AutoSize = true, Checked = true };
     readonly CheckBox notes = new() { Text = "My &notes", AutoSize = true, Checked = true };
     readonly CheckBox pcDetails = new() { Text = "The PC's &details (parts, BIOS and driver versions)", AutoSize = true, Checked = true };
+    readonly CheckBox readings = new() { Text = "&Readings copied from gamestats", AutoSize = true, Checked = false };
     readonly TextBox preview = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, WordWrap = false, ScrollBars = ScrollBars.Both, BackColor = SystemColors.Window };
     readonly Label about = new() { AutoSize = true, Margin = new Padding(3, 6, 3, 6) };
     bool ready;
 
-    public ExportDialog(IReadOnlyList<Row> rows, IReadOnlyList<StateItem>? pc, TimeZoneInfo zone, Func<DateTime> now, (string? PcName, string? UserName) names)
+    public ExportDialog(IReadOnlyList<Row> rows, IReadOnlyList<StateItem>? pc, TimeZoneInfo zone, Func<DateTime> now, (string? PcName, string? UserName) names,
+        IReadOnlyDictionary<string, ProblemReadings>? problemReadings = null, bool exportNames = false)
     {
         (this.rows, this.pc, this.zone, this.now, this.names) = (rows, pc, zone, now, names);
+        namesInReadings = exportNames;
+        readingTexts = problemReadings is null ? [] : ReadingsExport.Texts(problemReadings, zone, exportNames);
         Text = "Export";
         MinimizeBox = false;
         ShowInTaskbar = false;
@@ -65,6 +71,14 @@ sealed class ExportDialog : Form
         {
             box.Margin = new Padding(3, 6, 12, 3);
             include.Controls.Add(box);
+        }
+
+        // Offered only when there are readings to include, and never ticked to begin with.
+        if (readingTexts.Count > 0)
+        {
+            readings.Margin = new Padding(3, 6, 12, 3);
+            include.Controls.Add(readings);
+            readings.CheckedChanged += (_, _) => Redraw();
         }
 
         var save = new Button { Text = "&Save as…", AutoSize = true };
@@ -117,7 +131,7 @@ sealed class ExportDialog : Form
 
     ExportFormat Format => format.SelectedIndex == 1 ? ExportFormat.Csv : ExportFormat.Markdown;
 
-    ExportOptions Options => new(from.Value.Date, to.Value.Date, Format, problems.Checked, changes.Checked, notes.Checked, pcDetails.Checked);
+    ExportOptions Options => new(from.Value.Date, to.Value.Date, Format, problems.Checked, changes.Checked, notes.Checked, pcDetails.Checked, readings.Checked);
 
     void Redraw()
     {
@@ -130,11 +144,12 @@ sealed class ExportDialog : Form
             about.Text = "The first day is after the last day.";
             return;
         }
-        preview.Text = Export.Build(rows, pc, options, zone, now(), names);
+        preview.Text = Export.Build(rows, pc, options, zone, now(), names, readingTexts);
         var count = Export.Select(rows, options, zone).Count;
         about.Text = $"{count} {(count == 1 ? "entry" : "entries")}. The box shows exactly what will be saved or copied. " +
             "Serial numbers are never recorded, hidden entries are left out, and this PC's name and your user name are replaced if they appear. " +
-            "Your own notes go out as you wrote them, so read them through before posting.";
+            "Your own notes go out as you wrote them, so read them through before posting." +
+            (options.Readings ? " Readings say that a game was running and when" + (namesInReadings ? ", and which game." : "; the game isn't named.") : "");
     }
 
     void SaveAs()

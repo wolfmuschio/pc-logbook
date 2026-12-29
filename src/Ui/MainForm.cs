@@ -43,6 +43,12 @@ sealed class MainForm : Form
     readonly TextBox detail = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, TabStop = false };
     readonly FlowLayoutPanel actions = new() { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0, 4, 0, 0) };
     readonly SplitContainer split = new() { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal };
+    readonly ReadingsChart readingsChart = new() { Dock = DockStyle.Fill, Visible = false };
+    TableLayoutPanel? lowerPanel;
+
+    // Readings copied from gamestats, if the owner turned that on.
+    List<ImportedSession> sessions = [];
+    Dictionary<string, ProblemReadings> readingsByProblem = [];
 
     // What changed before this?
     readonly ComboBox problemPicker = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 560 };
@@ -124,12 +130,23 @@ sealed class MainForm : Form
         {
             List<StateItem>? pc = null;
             if (!Read(() => pc = store.LoadSnapshot()?.Items)) return;
-            using var dialog = new ExportDialog(all, pc, zone, now, Export.NamesHere());
+            var exportNames = false;
+            if (!Read(() => exportNames = new ReadingsStore(store).LoadSettings().ExportNames)) return;
+            using var dialog = new ExportDialog(all, pc, zone, now, Export.NamesHere(), readingsByProblem, exportNames);
             dialog.ShowDialog(this);
         };
         bar.Controls.Add(add);
         if (!madeUp) bar.Controls.Add(check);
         bar.Controls.Add(export);
+        // Not on the made-up PC: the dialog reads a real folder.
+        var readings = new Button { Text = "&Readings…", AutoSize = true };
+        readings.Click += (_, _) =>
+        {
+            using var dialog = new ReadingsDialog(store, now);
+            dialog.ShowDialog(this);
+            Reload(SelectedId());
+        };
+        if (!madeUp) bar.Controls.Add(readings);
         bar.Controls.Add(new Label { Text = "&Show:", AutoSize = true, Margin = new Padding(18, 7, 3, 3) });
         bar.Controls.Add(filter);
         bar.Controls.Add(showHidden);
@@ -142,11 +159,15 @@ sealed class MainForm : Form
         list.Columns.Add("More", Px(700));
         list.SelectedIndexChanged += (_, _) => { if (!filling) ShowDetail(SelectedRow()); };
 
-        var lower = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Padding = new Padding(8, 6, 8, 4), BackColor = SystemColors.Window };
+        var lower = lowerPanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Padding = new Padding(8, 6, 8, 4), BackColor = SystemColors.Window };
+        lower.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        lower.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 0)); // the readings chart, when there is one
         lower.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         lower.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         lower.Controls.Add(detail, 0, 0);
+        lower.Controls.Add(readingsChart, 1, 0);
         lower.Controls.Add(actions, 0, 1);
+        lower.SetColumnSpan(actions, 2);
 
         split.Panel1.Controls.Add(list);
         split.Panel2.Controls.Add(lower);
@@ -224,7 +245,16 @@ sealed class MainForm : Form
         List<(string Id, Entry Entry)> entries = [];
         List<Note> notes = [];
         Dictionary<string, Mark> marks = [];
-        if (!Read(() => { entries = store.LoadEntriesWithIds(); (notes, marks) = store.LoadNotes(); })) return;
+        List<ImportedWindow> windows = [];
+        if (!Read(() =>
+            {
+                entries = store.LoadEntriesWithIds();
+                (notes, marks) = store.LoadNotes();
+                var readings = new ReadingsStore(store);
+                sessions = readings.LoadSessions();
+                windows = readings.LoadWindows();
+            })) return;
+        readingsByProblem = ReadingsView.ByProblem(sessions, windows);
         all = Timeline.Build(entries, notes, marks, includeHidden: false, zone);
         var shown = showHidden.Checked ? Timeline.Build(entries, notes, marks, includeHidden: true, zone) : all;
         shown = filter.SelectedIndex switch
@@ -279,6 +309,7 @@ sealed class MainForm : Form
         if (row.NotBeforeUtc is { } after) parts.Add($"noticed at this time; it happened some time after {Stamp(after)}");
         if (row.GroupSize > 1) parts.Add($"one of {row.GroupSize} changes made together");
         if (row.Attached is not null) parts.Add("Your note: " + row.Attached.ReplaceLineEndings(" "));
+        if (ReadingsView.For(row, readingsByProblem) is not null) parts.Add("a game was running (readings from gamestats)");
         return string.Join("  |  ", parts);
     }
 
@@ -287,6 +318,11 @@ sealed class MainForm : Form
     void ShowDetail(Row? row)
     {
         actions.Controls.Clear();
+        var found = row is null ? null : ReadingsView.For(row, readingsByProblem);
+        var chart = found is { Window.Readings.Count: >= 2 };
+        readingsChart.SetData(chart ? found!.Window.Readings : null);
+        readingsChart.Visible = chart;
+        if (lowerPanel is not null) lowerPanel.ColumnStyles[1].Width = chart ? Px(430) : 0;
         if (row is null)
         {
             detail.Text = list.Items.Count == 0
@@ -307,6 +343,7 @@ sealed class MainForm : Form
             lines.Add($"This was found by comparing the PC's details at two moments, so its exact time isn't known. It happened some time between {Stamp(after)} and {Stamp(row.TimeUtc)}.");
         if (row.GroupSize > 1) lines.Add($"Added together with {row.GroupSize - 1} other change{(row.GroupSize == 2 ? "" : "s")} made at the same time.");
         if (row.Attached is not null) { lines.Add(""); lines.Add("Your note: " + row.Attached); }
+        if (found is not null) { lines.Add(""); lines.AddRange(ReadingsView.Lines(found, row.TimeUtc, zone, withName: true)); }
         if (row.Hidden) { lines.Add(""); lines.Add("Hidden. It is left out of the timeline and of \"What changed before this?\" until you show it again."); }
         detail.Text = string.Join(Environment.NewLine, lines);
 
@@ -601,6 +638,7 @@ sealed class MainForm : Form
         page.Controls.Add(stabilitySummary, 0, 0);
         page.Controls.Add(stabilityChart, 0, 1);
         page.Controls.Add(kindList, 0, 2);
+        page.Resize += (_, _) => stabilitySummary.MaximumSize = new Size(Math.Max(200, page.ClientSize.Width - Px(16)), 0);
         stabilityPage.Controls.Add(page);
     }
 
@@ -610,7 +648,8 @@ sealed class MainForm : Form
     void FillStability()
     {
         var result = Analysis.Stability(all, now(), zone);
-        stabilitySummary.Text = Wording.Stability(result);
+        var games = ReadingsView.StabilityLine(all, sessions, zone);
+        stabilitySummary.Text = Wording.Stability(result) + (games is null ? "" : Environment.NewLine + games);
         stabilityChart.SetData(result.Bars, "Problems a week. Weeks start on Monday; the date under a bar is that Monday.");
 
         kindList.BeginUpdate();

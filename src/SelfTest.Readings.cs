@@ -32,6 +32,7 @@ static partial class SelfTest
         GameNames();
         FolderChecks();
         Importing();
+        ShowingReadings();
     }
 
     static void ReadingASession()
@@ -327,6 +328,91 @@ static partial class SelfTest
                 foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
                 Directory.Delete(root, recursive: true);
             }
+        }
+    }
+
+    static void ShowingReadings()
+    {
+        var zone = TimeZoneInfo.Local;
+        Check("words: lengths of time read naturally", ReadingsView.Length(45) == "45 s" && ReadingsView.Length(720) == "12 min"
+            && ReadingsView.Length(4320) == "1 h 12 min" && ReadingsView.Length(7200) == "2 h" && ReadingsView.Length(-5) == "0 s");
+
+        double?[] none = new double?[ReadingField.All.Length];
+        Reading At(DateTime t, double vram, double temp)
+        {
+            var values = new double?[ReadingField.All.Length];
+            values[ReadingField.Index("vram")] = vram;
+            values[ReadingField.Index("temp")] = temp;
+            return new Reading(t, values);
+        }
+        var stop = SessionStart.AddMinutes(72);
+        var session = new ImportedSession("s1", SessionStart, stop.AddSeconds(-40), 72 * 60 - 40, 4000, none, none, "Example Game", "", 0, ReadingsNow);
+        var window = new ImportedWindow("s1", "p1", stop, [At(stop.AddSeconds(-640), 9000, 70), At(stop.AddSeconds(-340), 15300, 81), At(stop.AddSeconds(-40), 15100, 78)]);
+        var found = new ProblemReadings(session, window);
+
+        var lines = ReadingsView.Lines(found, stop, zone, withName: true);
+        Check("words: the readings are said to be gamestats', not the logbook's", lines[0].Contains("gamestats") && lines[0].Contains("didn't measure"));
+        Check("words: the game is named when its name was imported", lines[1].StartsWith("\"Example Game\" was running, from ") && lines[1].EndsWith("for 1 h 11 min."));
+        Check("words: how long before the entry the last reading was", lines[2] == "The last reading is 40 s before this entry's time.");
+        Check("words: the last readings, with units", lines[3] == "Last readings: graphics memory used 15,100 MB; graphics card temperature 78 °C.");
+        Check("words: the highest readings before", lines[4] == "Highest in the 10 min before that: graphics memory used 15,300 MB; graphics card temperature 81 °C.");
+        Check("words: nothing in them claims a cause", !string.Join(" ", lines).Contains("caus", StringComparison.OrdinalIgnoreCase) && !string.Join(" ", lines).Contains("because", StringComparison.OrdinalIgnoreCase));
+        Check("words: without the name it is only \"a game\"", ReadingsView.Lines(found, stop, zone, withName: false)[1].StartsWith("A game was running")
+            && ReadingsView.Lines(found with { Session = session with { Name = null } }, stop, zone, withName: true)[1].StartsWith("A game was running"));
+        Check("words: a last reading after the entry's time says Windows' time is approximate",
+            ReadingsView.Lines(found, stop.AddSeconds(-100), zone, true)[2] == "The last reading is 60 s after this entry's time; Windows' own time for it is approximate.");
+        Check("words: a session with no readings then says so", ReadingsView.Lines(found with { Window = window with { Readings = [] } }, stop, zone, true) is [_, _, var only] && only.Contains("no readings"));
+
+        var oneLine = ReadingsView.OneLine(found, stop, zone, withName: false);
+        Check("words: for an export it is one line, without the name unless asked",
+            !oneLine.Contains('\n') && !oneLine.Contains("Example") && oneLine.StartsWith("readings recorded by gamestats (a separate program): a game was running, from ")
+            && oneLine.EndsWith("the last reading is 40 s before this entry's time; graphics memory used 15,100 MB; graphics card temperature 78 °C")
+            && ReadingsView.OneLine(found, stop, zone, withName: true).Contains("\"Example Game\" was running"));
+
+        // Two sessions near one problem: the one whose end is nearer is shown.
+        var earlier = session with { Id = "s0", StartUtc = SessionStart.AddHours(-3), EndUtc = stop.AddMinutes(-9) };
+        var both = ReadingsView.ByProblem([earlier, session], [window with { SessionId = "s0" }, window, window with { SessionId = "gone", ProblemId = "p2" }]);
+        Check("view: a problem is shown with the session that ended nearest to it, and never with one that isn't stored", both.Count == 1 && both["p1"].Session.Id == "s1");
+
+        // The made-up PC, as the window and an export see it.
+        var folder = Path.Combine(Path.GetTempPath(), "pclogbook-selftest-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new Store(folder);
+            Demo.Fill(store);
+            var copied = new ReadingsStore(store);
+            var sessions = copied.LoadSessions();
+            var (notes, marks) = store.LoadNotes();
+            var rows = Timeline.Build(store.LoadEntriesWithIds(), notes, marks, includeHidden: false, zone);
+            var byProblem = ReadingsView.ByProblem(sessions, copied.LoadWindows());
+            Check("demo: the made-up PC has made-up sessions, and readings before two of its problems", sessions.Count == 6 && byProblem.Count == 2
+                && rows.Count(r => ReadingsView.For(r, byProblem) is not null) == 2 && byProblem.Values.All(p => p.Window.Readings.Count == 601));
+            Check("view: only problems get readings", rows.Where(r => r.Kind != EntryKind.Problem || r.IsNote).All(r => ReadingsView.For(r, byProblem) is null));
+            Check("stability: problems during a game session are counted from the first session on",
+                ReadingsView.DuringGames(rows, sessions) is { During: 2, Outside: 4 } && ReadingsView.StabilityLine(rows, sessions, zone)!.Contains("2 of 6 problems")
+                && ReadingsView.StabilityLine(rows, sessions, zone)!.EndsWith("not why."));
+            Check("stability: with no sessions there is nothing to say", ReadingsView.StabilityLine(rows, [], zone) is null && ReadingsView.DuringGames([], sessions) is null);
+
+            var all = new ExportOptions(new DateTime(2025, 1, 1), new DateTime(2025, 3, 20), ExportFormat.Markdown);
+            string Out(ExportOptions options, bool withNames, IReadOnlyDictionary<string, ProblemReadings>? from = null) =>
+                Export.Build(rows, Demo.Pc, options, zone, Demo.NowUtc, ("EXAMPLE-PC", "example-user"), ReadingsExport.Texts(from ?? byProblem, zone, withNames));
+            Check("export: readings are left out unless ticked", !all.Readings && !Out(all, withNames: true).Contains("gamestats"));
+            var with = Out(all with { Readings = true }, withNames: false);
+            Check("export: ticked, they say a game was running, and don't name it", with.Split("readings recorded by gamestats").Length == 3 && with.Contains("a game was running") && !with.Contains("Example Game"));
+            Check("export: the name goes out only when its own switch is on", Out(all with { Readings = true }, withNames: true).Contains("\"Example Game\" was running"));
+            Check("export: readings appear in a spreadsheet export as well", Out(all with { Readings = true, Format = ExportFormat.Csv }, false).Split("readings recorded by gamestats").Length == 3);
+
+            var hostile = byProblem.ToDictionary(p => p.Key, p => p.Value with { Session = p.Value.Session with { Name = "=1+1 <b>*bold*</b> [link](http://example.invalid) on EXAMPLE-PC" } });
+            var escaped = Out(all with { Readings = true }, withNames: true, hostile);
+            Check("export: a hostile game name is escaped, not read as Markdown or HTML",
+                escaped.Contains(@"\<b\>\*bold\*\</b\> \[link\](http://example.invalid)") && !escaped.Contains("<b>") && !escaped.Contains("[link]("));
+            Check("export: the PC's name inside a game name is replaced like anywhere else", !escaped.Contains("EXAMPLE-PC") && escaped.Contains("on " + Export.PcNamePlaceholder.Replace("[", @"\[").Replace("]", @"\]")));
+            var sheet = Out(all with { Readings = true, Format = ExportFormat.Csv }, true, hostile);
+            Check("export: in a spreadsheet no cell starts with the hostile name's formula", !sheet.Split('\n').Any(l => l.Split(',').Any(c => c.TrimStart('"').StartsWith("=1+1"))));
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
         }
     }
 }

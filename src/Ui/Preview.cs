@@ -25,6 +25,10 @@ static class Preview
                 form.SelectRow(r => r.Kind == EntryKind.Problem && r.Attached is not null);
                 Save(form, Path.Combine(folder, "timeline.png"));
 
+                form.SelectRow(r => r.Kind == EntryKind.Problem && r.Category == Parsers.UnexpectedShutdown && r.Detail is not null && r.Detail.Contains("power button"));
+                Save(form, Path.Combine(folder, "readings.png"));
+                form.SelectRow(r => r.Kind == EntryKind.Problem && r.Attached is not null);
+
                 form.OpenBefore(r => r.Title.Contains("MEMORY_MANAGEMENT") && r.Attached is null);
                 Save(form, Path.Combine(folder, "before.png"));
 
@@ -35,6 +39,18 @@ static class Preview
                 Save(form, Path.Combine(folder, "stability.png"));
             }
 
+            using (var dialog = new ReadingsDialog(store, () => Demo.NowUtc))
+            {
+                dialog.FillForPreview(@"D:\Apps\gamestats\data",
+                [
+                    "41 session(s) recorded by gamestats could be read, from 10 January 2025 to 8 March 2025.",
+                    "41 would be added; 0 have been imported before. Nothing was stored.",
+                    "The ten minutes of readings before 2 problem(s) would be copied.",
+                    "3 file(s) not read: doesn't say which version of the format it is (written by a gamestats from before versions were recorded).",
+                ]);
+                Show(dialog);
+                Save(dialog, Path.Combine(folder, "readings-dialog.png"));
+            }
             using (var dialog = new NoteDialog())
             {
                 dialog.Fill(new DateTime(2025, 2, 13, 18, 0, 0), "Updated the BIOS from 1.00 to 1.10", NoteKinds.BiosSetting, "",
@@ -45,12 +61,14 @@ static class Preview
             {
                 var (notes, marks) = store.LoadNotes();
                 var rows = Timeline.Build(store.LoadEntriesWithIds(), notes, marks, includeHidden: false, TimeZoneInfo.Local);
-                using var dialog = new ExportDialog(rows, Demo.Pc, TimeZoneInfo.Local, () => Demo.NowUtc, ("EXAMPLE-PC", "example-user"));
+                var copied = new ReadingsStore(store);
+                using var dialog = new ExportDialog(rows, Demo.Pc, TimeZoneInfo.Local, () => Demo.NowUtc, ("EXAMPLE-PC", "example-user"),
+                    ReadingsView.ByProblem(copied.LoadSessions(), copied.LoadWindows()), exportNames: false);
                 dialog.Choose(new DateTime(2025, 2, 1), new DateTime(2025, 2, 14), ExportFormat.Markdown);
                 Show(dialog);
                 Save(dialog, Path.Combine(folder, "export.png"));
             }
-            Console.WriteLine($"Wrote timeline.png, before.png, after.png, stability.png, add-note.png and export.png to {Path.GetFullPath(folder)}");
+            Console.WriteLine($"Wrote timeline.png, readings.png, before.png, after.png, stability.png, readings-dialog.png, add-note.png and export.png to {Path.GetFullPath(folder)}");
             return 0;
         }
         finally

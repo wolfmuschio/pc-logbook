@@ -13,7 +13,8 @@ sealed record ExportOptions(
     bool Problems = true,
     bool Changes = true,
     bool Notes = true,
-    bool PcDetails = true);
+    bool PcDetails = true,
+    bool Readings = false);
 
 /// <summary>
 /// Writes a stretch of the timeline as Markdown (to read, or to paste into a forum post) or CSV
@@ -33,7 +34,7 @@ static class Export
     public static (string? PcName, string? UserName) NamesHere() => (Environment.MachineName, Environment.UserName);
 
     public static string Build(IReadOnlyList<Row> rows, IReadOnlyList<StateItem>? pc, ExportOptions options,
-        TimeZoneInfo zone, DateTime nowUtc, (string? PcName, string? UserName) names)
+        TimeZoneInfo zone, DateTime nowUtc, (string? PcName, string? UserName) names, IReadOnlyDictionary<string, string>? readings = null)
     {
         // Names are taken out of each piece of text before it is formatted, because formatting
         // can change how a name is spelled (Markdown writes "a_b" as "a\_b"). The finished text
@@ -46,10 +47,13 @@ static class Export
             Detail = r.Detail is null ? null : Clean(r.Detail),
             Attached = r.Attached is null ? null : Clean(r.Attached),
         }).ToList();
+        // Readings copied from gamestats go out only if asked for. The caller has already left the game's name
+        // out of this text unless the owner switched it on; here it is cleaned like everything else.
+        var extra = options.Readings ? readings?.ToDictionary(r => r.Key, r => Clean(r.Value)) : null;
         var details = options.PcDetails ? pc?.Select(i => new StateItem(Clean(i.Group), Clean(i.Name), Clean(i.Value))).ToList() : null;
         var text = options.Format == ExportFormat.Csv
-            ? Csv(chosen, zone)
-            : Markdown(chosen, details, options, zone, nowUtc);
+            ? Csv(chosen, zone, extra)
+            : Markdown(chosen, details, options, zone, nowUtc, extra);
         return Clean(text);
     }
 
@@ -77,7 +81,7 @@ static class Export
 
     // ---- Markdown -----------------------------------------------------------------------------
 
-    static string Markdown(List<Row> rows, IReadOnlyList<StateItem>? pc, ExportOptions options, TimeZoneInfo zone, DateTime nowUtc)
+    static string Markdown(List<Row> rows, IReadOnlyList<StateItem>? pc, ExportOptions options, TimeZoneInfo zone, DateTime nowUtc, Dictionary<string, string>? readings)
     {
         var text = new StringBuilder();
         var from = options.From.ToString("d MMMM yyyy", CultureInfo.InvariantCulture);
@@ -108,7 +112,7 @@ static class Export
             foreach (var row in day)
             {
                 var time = Timeline.Local(row.TimeUtc, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
-                var more = More(row, zone);
+                var more = More(row, zone, readings);
                 text.AppendLine($"- {time} **{row.KindWord}** ({Md(row.Category)}): {Md(What(row))}" + (more.Count > 0 ? " — " + Md(string.Join("; ", more)) : ""));
             }
             text.AppendLine();
@@ -130,7 +134,7 @@ static class Export
 
     // ---- CSV ----------------------------------------------------------------------------------
 
-    static string Csv(List<Row> rows, TimeZoneInfo zone)
+    static string Csv(List<Row> rows, TimeZoneInfo zone, Dictionary<string, string>? readings)
     {
         // Rows made together share a number, counted in the order the groups appear.
         var groups = rows.Where(r => r.GroupId is not null && r.GroupSize > 1).Select(r => r.GroupId!).Distinct().ToList();
@@ -148,7 +152,7 @@ static class Export
                 row.KindWord,
                 row.Category,
                 row.Title,
-                string.Join("; ", More(row, zone)),
+                string.Join("; ", More(row, zone, readings)),
                 row.Count.ToString(CultureInfo.InvariantCulture),
                 group > 0 ? group.ToString(CultureInfo.InvariantCulture) : "",
             ];
@@ -173,7 +177,7 @@ static class Export
 
     static string What(Row row) => row.Title + (row.Count > 1 ? $" (x{row.Count})" : "");
 
-    static List<string> More(Row row, TimeZoneInfo zone)
+    static List<string> More(Row row, TimeZoneInfo zone, Dictionary<string, string>? readings)
     {
         var parts = new List<string>();
         if (!string.IsNullOrWhiteSpace(row.Detail)) parts.Add(row.Detail.ReplaceLineEndings(" ").Trim());
@@ -181,6 +185,7 @@ static class Export
             parts.Add($"noticed at this time; it happened some time after {Timeline.Local(after, zone).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)}");
         if (row.GroupSize > 1) parts.Add($"one of {row.GroupSize} changes made together");
         if (!string.IsNullOrWhiteSpace(row.Attached)) parts.Add("note: " + row.Attached.ReplaceLineEndings(" ").Trim());
+        if (readings is not null && row.Kind == EntryKind.Problem && !row.IsNote && row.Ids.Select(id => readings.GetValueOrDefault(id)).FirstOrDefault(t => t is not null) is { } text) parts.Add(text);
         return parts;
     }
 

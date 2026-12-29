@@ -72,5 +72,60 @@ static class Demo
         // One automatic entry carries a note of the user's.
         var blueScreen = store.LoadEntriesWithIds().First(x => x.Entry.TimeUtc == At(2, 5, 22, 14));
         store.SaveMarks([new Mark(blueScreen.Id, false, "Was in a game at the time.")]);
+
+        FillReadings(store);
+    }
+
+    /// <summary>
+    /// Made-up game sessions, as if readings had been turned on and copied from gamestats: two
+    /// evenings that ended when the PC stopped, and a few that didn't. The game is made up too.
+    /// </summary>
+    static void FillReadings(Store store)
+    {
+        var readings = new ReadingsStore(store);
+        var ids = store.LoadEntriesWithIds();
+        var sessions = new List<ImportedSession>();
+        var windows = new List<ImportedWindow>();
+
+        // One reading a second for the ten minutes before `end`. Graphics memory climbs until it is nearly full.
+        static List<Reading> Climb(DateTime end, double vramEnd)
+        {
+            var list = new List<Reading>();
+            for (var i = 600; i >= 0; i--)
+            {
+                var part = (600 - i) / 600.0;
+                var values = new double?[ReadingField.All.Length];
+                values[ReadingField.Index("vram")] = Math.Round(vramEnd - 4200 * (1 - part) * (1 - part));
+                values[ReadingField.Index("ram")] = Math.Round(21000 + 2600 * part + 300 * Math.Sin(i / 9.0));
+                values[ReadingField.Index("temp")] = Math.Round(74 + 4 * part + Math.Sin(i / 14.0), 1);
+                values[ReadingField.Index("pw")] = Math.Round(296 + 14 * Math.Sin(i / 6.0) + 10 * part);
+                values[ReadingField.Index("gpu")] = Math.Round(96 + 3 * Math.Sin(i / 5.0));
+                values[ReadingField.Index("cpu")] = Math.Round(34 + 6 * Math.Sin(i / 11.0));
+                values[ReadingField.Index("fps")] = Math.Round(118 - 46 * part * part + 4 * Math.Sin(i / 4.0));
+                list.Add(new Reading(end.AddSeconds(-i), values));
+            }
+            return list;
+        }
+
+        void Session(DateTime start, DateTime end, DateTime? stoppedAt = null, double vramEnd = 12000)
+        {
+            var tail = Climb(end, vramEnd);
+            double?[] Each(Func<IEnumerable<double>, double> pick) => Enumerable.Range(0, ReadingField.All.Length)
+                .Select(i => tail.Any(r => r[i] is not null) ? (double?)Math.Round(pick(tail.Select(r => r[i]!.Value)), 1) : null).ToArray();
+            var session = new ImportedSession(ReadingsStore.SessionId(start), start, end, (end - start).TotalSeconds, (int)(end - start).TotalSeconds + 1,
+                Each(v => v.Average()), Each(v => v.Max()), "Example Game", "", 0, NowUtc);
+            sessions.Add(session);
+            if (stoppedAt is { } at && ids.FirstOrDefault(x => x.Entry.TimeUtc == at) is { Id: not null } problem)
+                windows.Add(new ImportedWindow(session.Id, problem.Id, at, tail));
+        }
+
+        Session(At(1, 10, 19, 30), At(1, 10, 21, 5));
+        Session(At(1, 25, 20, 0), At(1, 25, 22, 40));
+        Session(At(2, 5, 21, 2), At(2, 5, 22, 13).AddSeconds(52), At(2, 5, 22, 14), vramEnd: 15900);
+        Session(At(2, 7, 18, 40), At(2, 7, 20, 1).AddSeconds(20), At(2, 7, 20, 2), vramEnd: 15700);
+        Session(At(2, 22, 19, 0), At(2, 22, 22, 30));
+        Session(At(3, 8, 14, 0), At(3, 8, 17, 15));
+        readings.SaveSessions(sessions);
+        readings.AddWindows(windows);
     }
 }

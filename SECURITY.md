@@ -10,6 +10,11 @@ PC logbook is built to be easy to trust, and the list of what it does is short o
 - **Writes:** its own data folder (`%LOCALAPPDATA%\PcLogbook`, or the one given with `--data`),
   files you export to a place you choose, and, only if you run `--signin on`, one value under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- **Reads another program's files only if you turn that on.** If you use
+  [gamestats](https://github.com/wolfmuschio/gamestats), you can have the logbook copy game
+  session times and readings from the folder you choose. It is off by default, the folder is
+  never searched for or suggested, and nothing is stored until you have seen what was found
+  and said yes. See "Readings from gamestats" below.
 - **Never:** uses the network, asks for admin rights, installs a driver or service, runs another
   program, or reads serial numbers.
 - **The PC's name and your user name are never stored.** The app asks Windows for them for one
@@ -29,6 +34,33 @@ A change that breaks any of these is a bug, and worth reporting as one.
   spreadsheet doesn't run a driver name or a note as a formula.
 - **Files in the data folder are treated as data.** A damaged or hand-edited line is skipped and
   counted, never run and never rewritten.
+
+## Readings from gamestats
+
+This is the one place where the logbook takes in files it didn't write, so those files are
+treated as untrusted: they may be the wrong folder, half-written, or made to cause trouble.
+
+- **Only an ordinary folder on a built-in drive.** Network paths, device paths, mapped and
+  removable drives, links and cloud-only folders are refused before anything is opened, so
+  "uses no network" stays true. The check is repeated before every import.
+- **Read-only.** Nothing in that folder is written, renamed, deleted or locked.
+- **Nothing a file says is followed.** No file name found inside the data is opened; the
+  logbook lists the folder itself. Nothing is run or loaded.
+- **A file must say which version of the format it is,** and be one this logbook knows.
+- **Limits:** 4 KB a line (longer lines are skipped without being loaded), 32 MB a file, 5,000
+  files, 20 seconds an import. A file where more than half the lines fail is dropped whole.
+- **Little is believed.** Times must carry their offset from UTC and be plausible; readings
+  must be finite and in a believable range; anything else is skipped and counted.
+- **Only checked values are stored,** never the lines as read. The exe path in a session file
+  is never stored. The game's name is stored only if you tick that, cleaned to one plain line.
+- **Nothing is skipped silently.** Each import ends with counts of what was read and what was
+  not, and why.
+- **A changed file is not read twice.** Once a session is imported, a file that differs from
+  what was imported is refused.
+
+What turning it on means for privacy: the logbook's data folder then also holds when games
+were played, and their names if you chose that. Turning it off stops the importing; the
+"Remove" buttons in the window delete what was copied.
 
 ## Reporting a problem
 

@@ -28,6 +28,11 @@ and has no third-party packages.
   - *What happened after this?* Choose a change. The app counts the problems in the weeks before
     and after it.
   - *How stable is it?* Days since the last problem of each kind, and problems per week.
+- **Optionally, shows what the PC was doing just before a problem.** If you use
+  [gamestats](https://github.com/wolfmuschio/gamestats), a separate game performance monitor,
+  the logbook can copy its readings from the ten minutes before each problem: graphics memory,
+  temperature, power, frame rate. Off unless you turn it on; see
+  [Readings from gamestats](#readings-from-gamestats-optional).
 - **Exports** a stretch of the timeline as Markdown (to paste into a forum post) or CSV, with a
   preview of exactly what will be written.
 
@@ -49,14 +54,19 @@ and has no third-party packages.
 ## Privacy
 
 - **Nothing leaves the PC.** The app has no network code.
-- **Never read:** serial numbers, installed apps in general, anything about what you do on the
-  PC.
+- **Never read:** serial numbers, and installed apps in general.
+- **Read only if you turn it on:** anything about what you do on the PC. There is one such
+  thing, and it is optional: game session times and readings recorded by gamestats. It is off
+  until you turn it on in the window, after seeing what was found. The game's name is not
+  imported unless you tick that, and not exported unless you tick that as well.
 - **Never stored:** the PC's name and your user name. The app asks Windows for them only to
   take them out of exports and out of the folder paths it shows.
 - **Stored:** the entries on the timeline, the PC's details at the last snapshot (part models
-  and versions), and your notes, as plain text files in `%LOCALAPPDATA%\PcLogbook`.
+  and versions), your notes, and, if you turned readings on, what was copied from gamestats, as
+  plain text files in `%LOCALAPPDATA%\PcLogbook`.
 - **Exports** leave out hidden entries, and replace the PC's name and your user name if either
-  turns up in a driver path or a note. Your notes are otherwise exported as you wrote them, so
+  turns up in a driver path or a note. Readings from gamestats are left out unless you tick
+  them. Your notes are otherwise exported as you wrote them, so
   read the preview before you post it anywhere.
 
 ## Getting it
@@ -131,7 +141,44 @@ The exe is then at `bin\Release\net10.0-windows\pclogbook.exe`.
   record nothing else can supply.
 - **Hide** an entry that is only noise for you. It stays in the files and can be shown again.
 
-### Commands
+## Readings from gamestats (optional)
+
+[gamestats](https://github.com/wolfmuschio/gamestats) is a separate program that records a
+PC's readings once a second while a game runs. If you use it, the logbook can copy two things
+from its files:
+
+- **When each game session was,** with its averages and maximums.
+- **The ten minutes of readings before each problem** that happened during a session or ended
+  one. Not whole sessions.
+
+A problem's entry then says that a game was running, how long before the entry the last
+reading was taken, and what the readings were, with a small chart. The Stability page counts
+how many problems happened during a game session and how many outside one. As everywhere else,
+this says when things happened, not why.
+
+![A problem with the readings from just before it](docs/screenshots/readings.png)
+
+**Turning it on.** Choose **Readings…** in the window and give it gamestats' data folder (the
+`data` folder beside its exe). The logbook never looks for that folder itself. **Look** reads
+it and reports what it found without storing anything; only **Turn on and import** stores, and
+from then on each snapshot imports what is new.
+
+**The game's name** has two switches, both off to begin with: one to import it (off: only "a
+game was running" is kept) and one to include it in exports.
+
+**Turning it off** stops the importing and removes nothing. **Remove imported readings…**
+deletes everything that was copied; **Remove imported names…** deletes only the names.
+
+**What can be read.** Session files must say which version of the format they are, which
+gamestats does from the version after 0.1.0. Sessions recorded before that are not imported.
+gamestats keeps a session's readings for 180 days; the logbook's copy stays until you remove it.
+
+**It is careful with that folder.** Only an ordinary folder on a built-in drive is accepted
+(no network, removable or cloud folders), nothing in it is ever changed, and every file is
+checked line by line. What was skipped, and why, is listed after each import.
+[SECURITY.md](SECURITY.md) has the full list.
+
+## Commands
 
 | Command | What it does |
 | --- | --- |
@@ -142,6 +189,8 @@ The exe is then at `bin\Release\net10.0-windows\pclogbook.exe`.
 | `--export <file> [<from> <to>]` | Write the saved timeline to a file: Markdown, or CSV if the name ends in `.csv`. Dates as `2026-01-31`. |
 | `--look` | Print what the PC's logs hold right now; saves nothing |
 | `--signin on`, `off`, `status` | The sign-in snapshot, as above |
+| `--readings look <folder>` | Say what could be imported from a gamestats data folder; stores nothing |
+| `--readings status`, `off`, `remove`, `remove-names` | Say what is set and stored; stop importing; delete what was imported; delete only the game names |
 | `--selftest` | Run the built-in tests |
 | `--version` | Print the version and the commit it was built from |
 | `--preview <folder>` | Draw each screen, with the made-up PC, to PNG files |
@@ -160,6 +209,9 @@ Plain text, readable without the app:
 - `snapshot.json`: the PC's details at the last snapshot.
 - `notes.jsonl`: your notes, edits, deletions, hidden entries and attached notes. Lines are only
   ever added, so it is also a history.
+- `settings.json`, `readings-sessions.jsonl`, `readings-windows.jsonl`, `readings-report.json`:
+  only if you turned readings on. Your choices, a summary of each game session, the readings
+  before each problem, and what the last import found. These can be deleted from the window.
 
 To start again, close the app and delete the folder. To move to a new PC, don't copy it: the
 history belongs to the old one.
@@ -171,6 +223,9 @@ history belongs to the old one.
   on had had none. They are read as Windows documents them, and tested against made-up samples.
   If yours shows one wrongly, a bug report with the event (from Event Viewer, with the PC name
   removed) would help.
+- **Matching a crash to a game session is new and untested on real crashes.** A stop is matched
+  to a session whose last reading is within ten minutes of it. The entry says how far apart
+  they are, so you can judge.
 - **Often the only trace of a crash is "the PC stopped".** Windows can't always write down why.
 - **A note and the app's own sighting of the same change are two entries.** If you note a BIOS
   update and the app later notices the new version, "What happened after this?" counts the
