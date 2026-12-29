@@ -17,6 +17,36 @@ static class ReadingsView
     static readonly string[] Spoken = ["vram", "ram", "temp", "pw", "gpu", "cpu", "fps"];
     /// <summary>The fields worth a line on the chart, most telling first.</summary>
     public static readonly string[] Charted = ["vram", "ram", "temp", "pw", "fps", "gpu", "cpu"];
+
+    public const string SessionCategory = "Game session";
+
+    /// <summary>
+    /// The imported game sessions as rows for the timeline, at the time each started. They are for
+    /// showing only: they are added beside the logbook's own rows, never into them, so nothing
+    /// that counts or compares changes and problems sees them.
+    /// </summary>
+    public static List<Row> SessionRows(IEnumerable<ImportedSession> sessions, TimeZoneInfo zone) => sessions
+        .OrderByDescending(s => s.StartUtc)
+        .Select(s => new Row(["session:" + s.Id], s.StartUtc, EntryKind.Change, SessionCategory,
+            (s.Name is null ? "A game" : $"\"{s.Name}\"") + $" ran for {Length(s.Seconds)}",
+            SessionSummary(s, zone), null, false, null, 1, false, null, 1) { IsSession = true })
+        .ToList();
+
+    /// <summary>A session's averages and highest readings on one line.</summary>
+    static string SessionSummary(ImportedSession session, TimeZoneInfo zone)
+    {
+        string Each(double?[] values) => string.Join("; ", Charted.Select(ReadingField.Index)
+            .Where(i => i < values.Length && values[i] is not null)
+            .Select(i => $"{ReadingField.All[i].Label.ToLowerInvariant()} {Number(values[i]!.Value)} {ReadingField.All[i].Unit}"));
+        var parts = new List<string> { $"Recorded by gamestats, until {Timeline.Local(session.EndUtc, zone).ToString("HH:mm", CultureInfo.InvariantCulture)}" };
+        if (Each(session.Average) is { Length: > 0 } average) parts.Add("On average: " + average);
+        if (Each(session.Maximum) is { Length: > 0 } highest) parts.Add("Highest: " + highest);
+        return string.Join(". ", parts) + ".";
+    }
+
+    /// <summary>The rows the timeline shows: the logbook's own, with the game sessions slotted in by time.</summary>
+    public static List<Row> WithSessions(IEnumerable<Row> rows, IEnumerable<Row> sessionRows) =>
+        rows.Concat(sessionRows).OrderByDescending(r => r.TimeUtc).ToList();
     static readonly string[] Peaks = ["vram", "ram", "temp", "pw"];
 
     /// <summary>For each problem that has readings: the session whose end is nearest to it.</summary>

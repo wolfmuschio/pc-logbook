@@ -3,12 +3,12 @@ using System.Drawing.Drawing2D;
 namespace PcLogbook.Ui;
 
 /// <summary>
-/// The three small pictures that go with the words Problem, Change and Note. They are drawn
+/// The small pictures that go with the words Problem, Change, Note and Game. They are drawn
 /// here, not loaded from files, and differ in shape as well as colour.
 /// </summary>
 static class Icons
 {
-    public const int Problem = 0, Change = 1, Note = 2;
+    public const int Problem = 0, Change = 1, Note = 2, Session = 3;
 
     public static ImageList Create(int size)
     {
@@ -16,10 +16,11 @@ static class Icons
         list.Images.Add(Draw(size, DrawProblem));
         list.Images.Add(Draw(size, DrawChange));
         list.Images.Add(Draw(size, DrawNote));
+        list.Images.Add(Draw(size, DrawSession));
         return list;
     }
 
-    public static int For(Row row) => row.IsNote ? Note : row.Kind == EntryKind.Problem ? Problem : Change;
+    public static int For(Row row) => row.IsSession ? Session : row.IsNote ? Note : row.Kind == EntryKind.Problem ? Problem : Change;
 
     static Bitmap Draw(int size, Action<Graphics, float> paint)
     {
@@ -55,5 +56,12 @@ static class Icons
         using var line = new Pen(Color.White, Math.Max(1f, s / 12f));
         foreach (var y in new[] { 0.32f, 0.52f, 0.72f })
             g.DrawLine(line, s * 0.28f, s * y, s * 0.72f, s * y);
+    }
+
+    /// <summary>A triangle pointing right, as on a play button.</summary>
+    static void DrawSession(Graphics g, float s)
+    {
+        using var fill = new SolidBrush(Color.FromArgb(120, 70, 170));
+        g.FillPolygon(fill, [new PointF(s * 0.22f, s * 0.12f), new PointF(s * 0.90f, s * 0.50f), new PointF(s * 0.22f, s * 0.88f)]);
     }
 }

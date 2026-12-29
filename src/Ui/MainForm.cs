@@ -119,7 +119,7 @@ sealed class MainForm : Form
         add.Click += (_, _) => AddNote();
         var check = new Button { Text = "&Check the PC again now", AutoSize = true };
         check.Click += (_, _) => CheckAgain();
-        filter.Items.AddRange(["Everything", "Problems", "Changes and notes", "My notes only"]);
+        filter.Items.AddRange(["Everything", "Problems", "Changes and notes", "My notes only", "Game sessions"]);
         filter.SelectedIndex = 0;
         filter.SelectedIndexChanged += (_, _) => Reload(SelectedId());
         showHidden.CheckedChanged += (_, _) => Reload(SelectedId());
@@ -262,6 +262,10 @@ sealed class MainForm : Form
             1 => shown.Where(r => r.Kind == EntryKind.Problem).ToList(),
             2 => shown.Where(r => r.Kind == EntryKind.Change).ToList(),
             3 => shown.Where(r => r.IsNote).ToList(),
+            // Game sessions copied from gamestats are slotted in by time. They are not in `all`, so no count,
+            // comparison or export sees them.
+            4 => ReadingsView.SessionRows(sessions, zone),
+            0 => ReadingsView.WithSessions(shown, ReadingsView.SessionRows(sessions, zone)),
             _ => shown,
         };
 
@@ -329,6 +333,21 @@ sealed class MainForm : Form
                 ? "Nothing to show yet."
                 : "Select an entry to see it in full and what you can do with it.";
             return;
+        }
+
+        if (row.IsSession)
+        {
+            detail.Text = string.Join(Environment.NewLine,
+            [
+                row.Title,
+                $"{row.KindWord}  ·  {row.Category}  ·  {Timeline.Local(row.TimeUtc, zone).ToString("dddd d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)}",
+                "",
+                "Copied from gamestats, a separate program. The logbook didn't measure this.",
+                .. row.Detail!.Split(". ").Select(s => char.ToUpperInvariant(s[0]) + s[1..].TrimEnd('.') + "."),
+                "",
+                "It is shown here for context only. It isn't counted as a change or a problem, and it isn't in exports.",
+            ]);
+            return; // nothing to do with a session: it can't be hidden, annotated or compared
         }
 
         var lines = new List<string>

@@ -152,7 +152,9 @@ from its files:
   one. Not whole sessions.
 
 A problem's entry then says that a game was running, how long before the entry the last
-reading was taken, and what the readings were, with a small chart. The Stability page counts
+reading was taken, and what the readings were, with a small chart. Each game session is also a
+row of its own on the timeline, with its averages and highest readings; these rows are for
+context only, and are not counted as changes or problems or put in exports. The Stability page counts
 how many problems happened during a game session and how many outside one. As everywhere else,
 this says when things happened, not why.
 

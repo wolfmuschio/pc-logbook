@@ -23,7 +23,10 @@ sealed record Row(
     string? Attached,
     int Count)
 {
-    public string KindWord => IsNote ? "Note" : Kind == EntryKind.Problem ? "Problem" : "Change";
+    /// <summary>A game session copied from gamestats. Shown on the timeline only: it is neither a change nor a problem, and no count or comparison includes it.</summary>
+    public bool IsSession { get; init; }
+
+    public string KindWord => IsSession ? "Game" : IsNote ? "Note" : Kind == EntryKind.Problem ? "Problem" : "Change";
 }
 
 /// <summary>When a change was made, relative to the problems it is being weighed against.</summary>

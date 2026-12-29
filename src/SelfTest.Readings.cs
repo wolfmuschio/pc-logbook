@@ -393,6 +393,17 @@ static partial class SelfTest
                 && ReadingsView.StabilityLine(rows, sessions, zone)!.EndsWith("not why."));
             Check("stability: with no sessions there is nothing to say", ReadingsView.StabilityLine(rows, [], zone) is null && ReadingsView.DuringGames([], sessions) is null);
 
+            var sessionRows = ReadingsView.SessionRows(sessions, zone);
+            var merged = ReadingsView.WithSessions(rows, sessionRows);
+            Check("timeline: each game session is a row of its own, at the time it started", sessionRows.Count == 6 && sessionRows.All(r => r.IsSession && r.KindWord == "Game"
+                && r.Category == ReadingsView.SessionCategory) && sessionRows.Select(r => r.TimeUtc).SequenceEqual(sessions.Select(s => s.StartUtc).OrderByDescending(t => t)));
+            Check("timeline: a session row says what ran, for how long, and that gamestats recorded it",
+                sessionRows.All(r => r.Title.StartsWith("\"Example Game\" ran for ") && r.Detail!.StartsWith("Recorded by gamestats, until ") && r.Detail.Contains("On average: ") && r.Detail.Contains("Highest: ")));
+            Check("timeline: without an imported name it is only \"a game\"", ReadingsView.SessionRows([sessions[0] with { Name = null }], zone)[0].Title.StartsWith("A game ran for "));
+            Check("timeline: sessions are slotted in by time, newest first, and no own row is lost",
+                merged.Count == rows.Count + 6 && merged.Zip(merged.Skip(1)).All(p => p.First.TimeUtc >= p.Second.TimeUtc) && rows.All(merged.Contains));
+            Check("timeline: session rows can't be mistaken for stored entries", sessionRows.All(r => r.Ids is [var id] && id.StartsWith("session:") && !rows.Any(o => o.Ids.Contains(id))));
+
             var all = new ExportOptions(new DateTime(2025, 1, 1), new DateTime(2025, 3, 20), ExportFormat.Markdown);
             string Out(ExportOptions options, bool withNames, IReadOnlyDictionary<string, ProblemReadings>? from = null) =>
                 Export.Build(rows, Demo.Pc, options, zone, Demo.NowUtc, ("EXAMPLE-PC", "example-user"), ReadingsExport.Texts(from ?? byProblem, zone, withNames));
