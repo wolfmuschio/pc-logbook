@@ -108,6 +108,16 @@ static partial class Timeline
                    .ToList();
     }
 
+    /// <summary>
+    /// The rows the timeline lists, given which kinds are ticked. A note is the owner's own, and
+    /// goes by its own tick-box although it counts as a change everywhere else.
+    /// </summary>
+    public static List<Row> Ticked(IEnumerable<Row> rows, IEnumerable<Row> sessionRows, bool problems, bool changes, bool notes, bool sessions)
+    {
+        var kept = rows.Where(r => r.IsNote ? notes : r.Kind == EntryKind.Problem ? problems : changes);
+        return sessions ? ReadingsView.WithSessions(kept, sessionRows) : kept.ToList();
+    }
+
     /// <summary>The version a driver entry says the driver changed to: "... from 1.0 to 2.0 (3 devices)" gives 2.0.</summary>
     [GeneratedRegex(@" to (\d[\w.]*)(?: \(\d+ devices\))?$")]
     private static partial Regex NewVersion();

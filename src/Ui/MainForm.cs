@@ -38,7 +38,13 @@ sealed class MainForm : Form
 
     // Timeline
     readonly ListView list = new() { Dock = DockStyle.Fill, View = View.Details, FullRowSelect = true, MultiSelect = false, HideSelection = false, ShowGroups = true, ShowItemToolTips = true };
-    readonly ComboBox filter = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 190 };
+    // Which kinds of row the timeline shows. All ticked to begin with.
+    readonly CheckBox showProblems = Shows("&Problems");
+    readonly CheckBox showChanges = Shows("Chan&ges");
+    readonly CheckBox showNotes = Shows("My &notes");
+    /// <summary>Only there when game sessions have been copied from gamestats.</summary>
+    readonly CheckBox showSessions = Shows("Ga&me sessions");
+    static CheckBox Shows(string text) => new() { Text = text, Checked = true, AutoSize = true, Margin = new Padding(3, 6, 3, 3) };
     readonly CheckBox showHidden = new() { Text = "Show &hidden entries", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
     readonly TextBox detail = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, TabStop = false };
     readonly FlowLayoutPanel actions = new() { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(0, 4, 0, 0) };
@@ -96,7 +102,6 @@ sealed class MainForm : Form
 
         status.Text = statusText;
         status.Height = Px(26);
-        filter.Width = Px(190);
         problemPicker.Width = Px(820);
         lookBack.Width = quiet.Width = Px(60);
         Controls.Add(tabs);
@@ -119,9 +124,9 @@ sealed class MainForm : Form
         add.Click += (_, _) => AddNote();
         var check = new Button { Text = "&Check the PC again now", AutoSize = true };
         check.Click += (_, _) => CheckAgain();
-        filter.Items.AddRange(["Everything", "Problems", "Changes and notes", "My notes only", "Game sessions"]);
-        filter.SelectedIndex = 0;
-        filter.SelectedIndexChanged += (_, _) => Reload(SelectedId());
+        CheckBox[] kinds = [showProblems, showChanges, showNotes, showSessions];
+        foreach (var kind in kinds) kind.CheckedChanged += (_, _) => Reload(SelectedId());
+        showSessions.Visible = false;
         showHidden.CheckedChanged += (_, _) => Reload(SelectedId());
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(3) };
@@ -147,8 +152,8 @@ sealed class MainForm : Form
             Reload(SelectedId());
         };
         if (!madeUp) bar.Controls.Add(readings);
-        bar.Controls.Add(new Label { Text = "&Show:", AutoSize = true, Margin = new Padding(18, 7, 3, 3) });
-        bar.Controls.Add(filter);
+        bar.Controls.Add(new Label { Text = "Show:", AutoSize = true, Margin = new Padding(18, 7, 3, 3) });
+        bar.Controls.AddRange(kinds);
         bar.Controls.Add(showHidden);
 
         list.SmallImageList = icons;
@@ -257,17 +262,11 @@ sealed class MainForm : Form
         readingsByProblem = ReadingsView.ByProblem(sessions, windows);
         all = Timeline.Build(entries, notes, marks, includeHidden: false, zone);
         var shown = showHidden.Checked ? Timeline.Build(entries, notes, marks, includeHidden: true, zone) : all;
-        shown = filter.SelectedIndex switch
-        {
-            1 => shown.Where(r => r.Kind == EntryKind.Problem).ToList(),
-            2 => shown.Where(r => r.Kind == EntryKind.Change).ToList(),
-            3 => shown.Where(r => r.IsNote).ToList(),
-            // Game sessions copied from gamestats are slotted in by time. They are not in `all`, so no count,
-            // comparison or export sees them.
-            4 => ReadingsView.SessionRows(sessions, zone),
-            0 => ReadingsView.WithSessions(shown, ReadingsView.SessionRows(sessions, zone)),
-            _ => shown,
-        };
+        // Game sessions copied from gamestats are slotted in by time. They are not in `all`, so no count,
+        // comparison or export sees them.
+        showSessions.Visible = sessions.Count > 0;
+        shown = Timeline.Ticked(shown, ReadingsView.SessionRows(sessions, zone),
+            showProblems.Checked, showChanges.Checked, showNotes.Checked, showSessions.Checked);
 
         filling = true;
         list.BeginUpdate();

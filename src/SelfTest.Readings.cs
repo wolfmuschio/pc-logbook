@@ -440,6 +440,17 @@ static partial class SelfTest
             Check("timeline: sessions are slotted in by time, newest first, and no own row is lost",
                 merged.Count == rows.Count + 6 && merged.Zip(merged.Skip(1)).All(p => p.First.TimeUtc >= p.Second.TimeUtc) && rows.All(merged.Contains));
             Check("timeline: session rows can't be mistaken for stored entries", sessionRows.All(r => r.Ids is [var id] && id.StartsWith("session:") && !rows.Any(o => o.Ids.Contains(id))));
+            List<Row> Tick(bool problems, bool changes, bool notes, bool games) => Timeline.Ticked(rows, sessionRows, problems, changes, notes, games);
+            Check("show: with every box ticked the timeline has everything, in order", Tick(true, true, true, true).SequenceEqual(merged));
+            Check("show: with none ticked it is empty", Tick(false, false, false, false).Count == 0);
+            Check("show: each box brings exactly its own kind",
+                Tick(true, false, false, false).SequenceEqual(rows.Where(r => r.Kind == EntryKind.Problem))
+                && Tick(false, true, false, false).SequenceEqual(rows.Where(r => r.Kind == EntryKind.Change && !r.IsNote))
+                && Tick(false, false, true, false).SequenceEqual(rows.Where(r => r.IsNote))
+                && Tick(false, false, false, true).SequenceEqual(sessionRows)
+                && new[] { Tick(true, false, false, false), Tick(false, true, false, false), Tick(false, false, true, false) }.All(t => t.Count > 0));
+            Check("show: unticking one kind takes out only that kind",
+                Tick(true, true, false, true).SequenceEqual(merged.Where(r => !r.IsNote)) && Tick(true, true, true, false).SequenceEqual(rows));
 
             var all = new ExportOptions(new DateTime(2025, 1, 1), new DateTime(2025, 3, 20), ExportFormat.Markdown);
             string Out(ExportOptions options, bool withNames, IReadOnlyDictionary<string, ProblemReadings>? from = null) =>
