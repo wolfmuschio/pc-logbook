@@ -35,6 +35,8 @@ static class Collector
         // and after the lock is let go: reading another program's folder can take a while, and
         // must not keep a second copy of the app waiting. The import locks only while it stores.
         ReadingsImport.AtSnapshot(store, result.Notes);
+        // Starts and shutdowns, only if the owner turned them on. Also outside the lock, which it takes to store.
+        PowerLog.Run(store, result.Notes);
         return result;
     }
 

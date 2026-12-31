@@ -14,7 +14,8 @@ sealed record ExportOptions(
     bool Changes = true,
     bool Notes = true,
     bool PcDetails = true,
-    bool Readings = false);
+    bool Readings = false,
+    bool Power = false);
 
 /// <summary>
 /// Writes a stretch of the timeline as Markdown (to read, or to paste into a forum post) or CSV
@@ -60,7 +61,8 @@ static class Export
     /// <summary>The rows an export covers, oldest first, so it reads as a story.</summary>
     public static List<Row> Select(IReadOnlyList<Row> rows, ExportOptions options, TimeZoneInfo zone) =>
         rows.Where(r => !r.Hidden)
-            .Where(r => r.IsNote ? options.Notes : r.Kind == EntryKind.Problem ? options.Problems : options.Changes)
+            // Starts and shutdowns go out only if asked for. Game sessions never do.
+            .Where(r => r.IsPower ? options.Power : !r.IsSession && (r.IsNote ? options.Notes : r.Kind == EntryKind.Problem ? options.Problems : options.Changes))
             .Where(r => { var day = Timeline.Local(r.TimeUtc, zone).Date; return day >= options.From.Date && day <= options.To.Date; })
             .OrderBy(r => r.TimeUtc)
             .ToList();
@@ -90,8 +92,10 @@ static class Export
 
         var problems = rows.Count(r => r.Kind == EntryKind.Problem);
         var notes = rows.Count(r => r.IsNote);
-        var changes = rows.Count - problems - notes;
-        text.AppendLine($"{Plural(problems, "problem")}, {Plural(changes, "change")} noticed by the app, {Plural(notes, "note")} written by hand. " +
+        var power = rows.Count(r => r.IsPower);
+        var changes = rows.Count - problems - notes - power;
+        text.AppendLine($"{Plural(problems, "problem")}, {Plural(changes, "change")} noticed by the app, {Plural(notes, "note")} written by hand" +
+            (power > 0 ? $", {power} {(power == 1 ? "start or shutdown" : "starts and shutdowns")} of Windows" : "") + ". " +
             $"Oldest first; times are local ({Offset(zone, nowUtc)}). Exported {Timeline.Local(nowUtc, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}.");
         text.AppendLine();
         text.AppendLine("This lists what was recorded, in order. It doesn't say what caused what.").AppendLine();

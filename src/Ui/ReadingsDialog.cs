@@ -3,8 +3,8 @@ using System.Globalization;
 namespace PcLogbook.Ui;
 
 /// <summary>
-/// Readings from gamestats: the one place where the logbook can be told to read something about
-/// what the PC was used for. Everything starts off. Nothing is stored from a folder until the
+/// Readings from gamestats: one of the two places where the logbook can be told to read something
+/// about how the PC is used (the other is starts and shutdowns). Everything starts off. Nothing is stored from a folder until the
 /// owner has looked at what is in it and said yes, and the folder is never suggested or
 /// searched for, so nothing here can be mistaken for the logbook already reading it.
 /// </summary>
@@ -54,7 +54,7 @@ sealed class ReadingsDialog : Form
             Text = "gamestats is a separate program that records a PC's readings (graphics memory, temperature, power, frame rate) while a game runs. " +
                    "If you use it, the logbook can copy from its files when each game session was, and the ten minutes of readings before each problem, " +
                    "so a problem's entry can show what the PC was doing just before." + Environment.NewLine + Environment.NewLine +
-                   "This is the only thing the logbook can read about what you do on the PC, and it is off unless you turn it on here. " +
+                   "This says something about what you do on the PC, so it is off unless you turn it on here. " +
                    "It reads only the folder you choose, never changes anything in it, and keeps its copy in the logbook's own data folder.",
         };
 

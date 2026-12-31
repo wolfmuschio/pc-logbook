@@ -51,6 +51,11 @@ static class Preview
                 Show(dialog);
                 Save(dialog, Path.Combine(folder, "readings-dialog.png"));
             }
+            using (var dialog = new PowerDialog(store, TimeZoneInfo.Local))
+            {
+                Show(dialog);
+                Save(dialog, Path.Combine(folder, "starts-dialog.png"));
+            }
             using (var dialog = new NoteDialog())
             {
                 dialog.Fill(new DateTime(2025, 2, 13, 18, 0, 0), "Updated the BIOS from 1.00 to 1.10", NoteKinds.BiosSetting, "",
@@ -63,12 +68,12 @@ static class Preview
                 var rows = Timeline.Build(store.LoadEntriesWithIds(), notes, marks, includeHidden: false, TimeZoneInfo.Local);
                 var copied = new ReadingsStore(store);
                 using var dialog = new ExportDialog(rows, Demo.Pc, TimeZoneInfo.Local, () => Demo.NowUtc, ("EXAMPLE-PC", "example-user"),
-                    ReadingsView.ByProblem(copied.LoadSessions(), copied.LoadWindows()), exportNames: false);
+                    ReadingsView.ByProblem(copied.LoadSessions(), copied.LoadWindows()), exportNames: false, PowerView.Rows(new PowerStore(store).Load()));
                 dialog.Choose(new DateTime(2025, 2, 1), new DateTime(2025, 2, 14), ExportFormat.Markdown);
                 Show(dialog);
                 Save(dialog, Path.Combine(folder, "export.png"));
             }
-            Console.WriteLine($"Wrote timeline.png, readings.png, before.png, after.png, stability.png, readings-dialog.png, add-note.png and export.png to {Path.GetFullPath(folder)}");
+            Console.WriteLine($"Wrote timeline.png, readings.png, before.png, after.png, stability.png, readings-dialog.png, starts-dialog.png, add-note.png and export.png to {Path.GetFullPath(folder)}");
             return 0;
         }
         finally

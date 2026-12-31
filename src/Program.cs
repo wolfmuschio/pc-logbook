@@ -53,6 +53,7 @@ static class Program
                 ["--version"] => PrintVersion(),
                 ["--readings", "look", var folder] => ReadingsLook(store, folder),
                 ["--readings", var what] => ReadingsCommand(store, what),
+                ["--starts", var what] => StartsCommand(store, what),
                 ["--signin", var what] => SignInCommand(what, dataFolder is null ? null : store.Folder),
                 _ => Usage(),
             };
@@ -89,6 +90,9 @@ static class Program
               pclogbook --readings status|off|remove|remove-names
                                         say what is set and stored; stop importing; remove everything
                                         imported; remove only the game names
+              pclogbook --starts on|off|status|remove
+                                        record when Windows starts, shuts down and restarts (off unless
+                                        you turn it on); stop; say what is set and stored; remove them
             Add  --data <folder>  to any of these to use a data folder other than the usual one.
             """);
         return 2;
@@ -242,6 +246,38 @@ static class Program
                 if (current is null) Console.WriteLine("Off.");
                 else if (current == wanted) Console.WriteLine("On: " + current);
                 else Console.WriteLine($"On, but for a different place or data folder:\n  {current}\nRun --signin on to point it here.");
+                return 0;
+            default:
+                return Usage();
+        }
+    }
+
+    // ---- Starts, shutdowns and restarts (optional) --------------------------------------------
+
+    static int StartsCommand(Store store, string what)
+    {
+        var power = new PowerStore(store);
+        switch (what)
+        {
+            case "status":
+                Console.WriteLine(power.LoadSettings().On ? "On." : "Off.");
+                Console.WriteLine(PowerView.Stored(power.Load(), TimeZoneInfo.Local));
+                return 0;
+            case "on":
+                using (store.Lock()) power.SaveSettings(new PowerSettings { On = true });
+                var notes = new List<string>();
+                var added = PowerLog.Run(store, notes) ?? 0;
+                Console.WriteLine($"On. {added} found in Windows' log and added. Each snapshot from now on adds what is new.");
+                foreach (var note in notes) Console.WriteLine("Note: " + note);
+                return 0;
+            case "off":
+                using (store.Lock()) power.SaveSettings(new PowerSettings { On = false });
+                Console.WriteLine("Off. Windows' log is no longer read for these. What was recorded is kept; --starts remove deletes it.");
+                return 0;
+            case "remove":
+                using (store.Lock()) power.RemoveAll();
+                Console.WriteLine("Every recorded start, shutdown and restart has been removed.");
+                if (power.LoadSettings().On) Console.WriteLine("It is still on, so the next snapshot will read Windows' log again. --starts off stops that.");
                 return 0;
             default:
                 return Usage();

@@ -74,6 +74,31 @@ static class Demo
         store.SaveMarks([new Mark(blueScreen.Id, false, "Was in a game at the time.")]);
 
         FillReadings(store);
+        FillPower(store);
+    }
+
+    /// <summary>Made-up starts, shutdowns and restarts, as if those had been turned on.</summary>
+    static void FillPower(Store store)
+    {
+        const string full = "A full start.";
+        var power = new PowerStore(store);
+        power.SaveSettings(new PowerSettings { On = true });
+        power.Add(
+        [
+            new(At(1, 18, 19, 10), PowerParser.Restart, "Windows shut down to restart", "Asked for from the Start menu."),
+            new(At(1, 18, 19, 11), PowerParser.Start, "Windows started", full),
+            new(At(2, 5, 22, 16), PowerParser.Start, "Windows started", full),
+            new(At(2, 6, 23, 30), PowerParser.Shutdown, "Windows shut down", "Asked for from the Start menu. Fast start-up: Windows was saved to disk, not fully stopped."),
+            new(At(2, 7, 18, 30), PowerParser.Start, "Windows started", "After a shutdown with fast start-up: Windows was loaded back from disk, not started afresh."),
+            new(At(2, 7, 20, 13), PowerParser.Start, "Windows started", full),
+            new(At(2, 8, 16, 49), PowerParser.Start, "Windows started", full),
+            new(At(2, 9, 3, 21), PowerParser.Restart, "Windows shut down to restart", "Asked for by Windows Update (MoUsoCoreWorker.exe). Windows' reason: Operating System: Service pack (Planned)."),
+            new(At(2, 9, 3, 22), PowerParser.Start, "Windows started", full),
+            new(At(2, 11, 21, 32), PowerParser.Start, "Windows started", full),
+            new(At(2, 12, 19, 14), PowerParser.Start, "Windows started", full),
+            new(At(2, 13, 17, 50), PowerParser.Shutdown, "Windows shut down", "Asked for from the Start menu."),
+            new(At(2, 13, 18, 25), PowerParser.Start, "Windows started", full),
+        ]);
     }
 
     /// <summary>

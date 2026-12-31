@@ -48,7 +48,6 @@ sealed class ReadingsStore(Store store)
 {
     public const string Source = "gamestats";
 
-    string SettingsPath => Path.Combine(store.Folder, "settings.json");
     string SessionsPath => Path.Combine(store.Folder, "readings-sessions.jsonl");
     string WindowsPath => Path.Combine(store.Folder, "readings-windows.jsonl");
     string ReportPath => Path.Combine(store.Folder, "readings-report.json");
@@ -59,11 +58,6 @@ sealed class ReadingsStore(Store store)
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
     static readonly JsonSerializerOptions PageFormat = new(LineFormat) { WriteIndented = true };
-
-    sealed class SettingsFile
-    {
-        [JsonPropertyName("readings")] public ReadingsSettings? Readings { get; set; }
-    }
 
     sealed class StoredSession
     {
@@ -98,19 +92,15 @@ sealed class ReadingsStore(Store store)
 
     // ---- Settings -----------------------------------------------------------------------------
 
-    public ReadingsSettings LoadSettings()
-    {
-        try
-        {
-            if (File.Exists(SettingsPath) && new FileInfo(SettingsPath).Length < 64 * 1024)
-                return JsonSerializer.Deserialize<SettingsFile>(File.ReadAllText(SettingsPath, Encoding.UTF8), PageFormat)?.Readings ?? new();
-        }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { }
-        return new(); // unreadable settings mean "off", never "on"
-    }
+    public ReadingsSettings LoadSettings() => SettingsFile.Load(store).Readings ?? new();
 
-    public void SaveSettings(ReadingsSettings settings) =>
-        store.WriteSafely(SettingsPath, JsonSerializer.Serialize(new SettingsFile { Readings = settings }, PageFormat) + "\n");
+    /// <summary>Saves these choices and leaves the other choices in the file as they are.</summary>
+    public void SaveSettings(ReadingsSettings settings)
+    {
+        var file = SettingsFile.Load(store);
+        file.Readings = settings;
+        file.Save(store);
+    }
 
     // ---- Sessions and windows -----------------------------------------------------------------
 

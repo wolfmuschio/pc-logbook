@@ -3,12 +3,12 @@ using System.Drawing.Drawing2D;
 namespace PcLogbook.Ui;
 
 /// <summary>
-/// The small pictures that go with the words Problem, Change, Note and Game. They are drawn
+/// The small pictures that go with the words Problem, Change, Note, Game and On/off. They are drawn
 /// here, not loaded from files, and differ in shape as well as colour.
 /// </summary>
 static class Icons
 {
-    public const int Problem = 0, Change = 1, Note = 2, Session = 3;
+    public const int Problem = 0, Change = 1, Note = 2, Session = 3, Power = 4;
 
     public static ImageList Create(int size)
     {
@@ -17,10 +17,11 @@ static class Icons
         list.Images.Add(Draw(size, DrawChange));
         list.Images.Add(Draw(size, DrawNote));
         list.Images.Add(Draw(size, DrawSession));
+        list.Images.Add(Draw(size, DrawPower));
         return list;
     }
 
-    public static int For(Row row) => row.IsSession ? Session : row.IsNote ? Note : row.Kind == EntryKind.Problem ? Problem : Change;
+    public static int For(Row row) => row.IsSession ? Session : row.IsPower ? Power : row.IsNote ? Note : row.Kind == EntryKind.Problem ? Problem : Change;
 
     static Bitmap Draw(int size, Action<Graphics, float> paint)
     {
@@ -56,6 +57,14 @@ static class Icons
         using var line = new Pen(Color.White, Math.Max(1f, s / 12f));
         foreach (var y in new[] { 0.32f, 0.52f, 0.72f })
             g.DrawLine(line, s * 0.28f, s * y, s * 0.72f, s * y);
+    }
+
+    /// <summary>A ring open at the top with a bar through the gap, as on a power button.</summary>
+    static void DrawPower(Graphics g, float s)
+    {
+        using var pen = new Pen(Color.FromArgb(95, 100, 110), Math.Max(1.5f, s / 8f)) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+        g.DrawArc(pen, s * 0.18f, s * 0.22f, s * 0.64f, s * 0.64f, -55, 290);
+        g.DrawLine(pen, s / 2, s * 0.10f, s / 2, s * 0.48f);
     }
 
     /// <summary>A triangle pointing right, as on a play button.</summary>

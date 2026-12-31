@@ -33,6 +33,9 @@ and has no third-party packages.
   the logbook can copy its readings from the ten minutes before each problem: graphics memory,
   temperature, power, frame rate. Off unless you turn it on; see
   [Readings from gamestats](#readings-from-gamestats-optional).
+- **Optionally, shows when Windows started, shut down and restarted,** and which program asked
+  for it, such as Windows Update. Off unless you turn it on; see
+  [Starts and shutdowns](#starts-and-shutdowns-optional).
 - **Exports** a stretch of the timeline as Markdown (to paste into a forum post) or CSV, with a
   preview of exactly what will be written.
 
@@ -55,18 +58,21 @@ and has no third-party packages.
 
 - **Nothing leaves the PC.** The app has no network code.
 - **Never read:** serial numbers, and installed apps in general.
-- **Read only if you turn it on:** anything about what you do on the PC. There is one such
-  thing, and it is optional: game session times and readings recorded by gamestats. It is off
-  until you turn it on in the window, after seeing what was found. The game's name is not
-  imported unless you tick that, and not exported unless you tick that as well.
+- **Read only if you turn it on:** anything about what you do on the PC, or when. There are two
+  such things, each with its own switch, both off to begin with:
+  - Game session times and readings recorded by gamestats. You turn it on in the window, after
+    seeing what was found. The game's name is not imported unless you tick that, and not
+    exported unless you tick that as well.
+  - When Windows started, shut down and restarted. Putting them in an export is a separate
+    tick, off each time.
 - **Never stored:** the PC's name and your user name. The app asks Windows for them only to
   take them out of exports and out of the folder paths it shows.
 - **Stored:** the entries on the timeline, the PC's details at the last snapshot (part models
-  and versions), your notes, and, if you turned readings on, what was copied from gamestats, as
-  plain text files in `%LOCALAPPDATA%\PcLogbook`.
+  and versions), your notes, and, if you turned them on, what was copied from gamestats and the
+  starts and shutdowns, as plain text files in `%LOCALAPPDATA%\PcLogbook`.
 - **Exports** leave out hidden entries, and replace the PC's name and your user name if either
-  turns up in a driver path or a note. Readings from gamestats are left out unless you tick
-  them. Your notes are otherwise exported as you wrote them, so
+  turns up in a driver path or a note. Readings from gamestats, and starts and shutdowns, are
+  left out unless you tick them. Your notes are otherwise exported as you wrote them, so
   read the preview before you post it anywhere.
 
 ## Getting it
@@ -180,6 +186,40 @@ gamestats keeps a session's readings for 180 days; the logbook's copy stays unti
 checked line by line. What was skipped, and why, is listed after each import.
 [SECURITY.md](SECURITY.md) has the full list.
 
+## Starts and shutdowns (optional)
+
+The logbook can put each start, shutdown and restart of Windows on the timeline. It helps with
+questions like "had the PC been restarted since that driver went in?" and "was that restart
+mine or Windows Update's?".
+
+When a PC is switched on and off says something about when it is used, so this is **off unless
+you turn it on**: choose **Starts and shutdowns…** in the window and tick the box. From then on
+each snapshot reads three kinds of record from Windows' own log, and nothing else new:
+
+- **Windows started**, and how: a full start, a start after a shutdown with fast start-up (when
+  Windows is loaded back from disk, not started afresh), or a wake from hibernation.
+- **Windows shut down** in an orderly way.
+- **A shutdown or restart was asked for**, and by which program, with Windows' own reason if it
+  gave one.
+
+![The switch for starts and shutdowns](docs/screenshots/starts-dialog.png)
+
+The record of a request also names the signed-in user and the PC; the logbook keeps neither,
+only the program's file name.
+
+The rows are for context only. They have a tick-box of their own on the timeline, they are not
+counted as changes or problems, and they go into an export only if you tick **Starts and
+shutdowns** in the export window, which is unticked each time. `--export` always leaves them
+out.
+
+**Turning it off** stops the reading and removes nothing. **Remove the recorded times…** deletes
+them from the logbook; Windows' log is not touched.
+
+**Limits.** They go back only as far as Windows keeps its log, usually some months. Sleep and
+waking are not recorded. If Windows is set to a language other than English, a row may say
+"shut down or restarted" where it can't tell which. A stop that wasn't orderly is not one of
+these: it is on the timeline already, as a problem.
+
 ## Commands
 
 | Command | What it does |
@@ -193,6 +233,7 @@ checked line by line. What was skipped, and why, is listed after each import.
 | `--signin on`, `off`, `status` | The sign-in snapshot, as above |
 | `--readings look <folder>` | Say what could be imported from a gamestats data folder; stores nothing |
 | `--readings status`, `off`, `remove`, `remove-names` | Say what is set and stored; stop importing; delete what was imported; delete only the game names |
+| `--starts on`, `off`, `status`, `remove` | Record when Windows starts, shuts down and restarts; stop; say what is set and stored; delete what was recorded |
 | `--selftest` | Run the built-in tests |
 | `--version` | Print the version and the commit it was built from |
 | `--preview <folder>` | Draw each screen, with the made-up PC, to PNG files |
@@ -211,9 +252,12 @@ Plain text, readable without the app:
 - `snapshot.json`: the PC's details at the last snapshot.
 - `notes.jsonl`: your notes, edits, deletions, hidden entries and attached notes. Lines are only
   ever added, so it is also a history.
-- `settings.json`, `readings-sessions.jsonl`, `readings-windows.jsonl`, `readings-report.json`:
-  only if you turned readings on. Your choices, a summary of each game session, the readings
-  before each problem, and what the last import found. These can be deleted from the window.
+- `settings.json`: your choices about the two optional things, once you have made one.
+- `readings-sessions.jsonl`, `readings-windows.jsonl`, `readings-report.json`: only if you
+  turned readings on. A summary of each game session, the readings before each problem, and
+  what the last import found. These can be deleted from the window.
+- `power.jsonl`: only if you turned starts and shutdowns on. One line for each. It can be
+  deleted from the window.
 
 To start again, close the app and delete the folder. To move to a new PC, don't copy it: the
 history belongs to the old one.

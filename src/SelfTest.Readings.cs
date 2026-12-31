@@ -33,6 +33,7 @@ static partial class SelfTest
         FolderChecks();
         Importing();
         ShowingReadings();
+        StartsAndShutdowns();
     }
 
     static void ReadingASession()
@@ -440,7 +441,7 @@ static partial class SelfTest
             Check("timeline: sessions are slotted in by time, newest first, and no own row is lost",
                 merged.Count == rows.Count + 6 && merged.Zip(merged.Skip(1)).All(p => p.First.TimeUtc >= p.Second.TimeUtc) && rows.All(merged.Contains));
             Check("timeline: session rows can't be mistaken for stored entries", sessionRows.All(r => r.Ids is [var id] && id.StartsWith("session:") && !rows.Any(o => o.Ids.Contains(id))));
-            List<Row> Tick(bool problems, bool changes, bool notes, bool games) => Timeline.Ticked(rows, sessionRows, problems, changes, notes, games);
+            List<Row> Tick(bool problems, bool changes, bool notes, bool games) => Timeline.Ticked(rows, sessionRows, [], problems, changes, notes, games, power: false);
             Check("show: with every box ticked the timeline has everything, in order", Tick(true, true, true, true).SequenceEqual(merged));
             Check("show: with none ticked it is empty", Tick(false, false, false, false).Count == 0);
             Check("show: each box brings exactly its own kind",

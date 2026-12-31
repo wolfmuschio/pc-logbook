@@ -26,7 +26,10 @@ sealed record Row(
     /// <summary>A game session copied from gamestats. Shown on the timeline only: it is neither a change nor a problem, and no count or comparison includes it.</summary>
     public bool IsSession { get; init; }
 
-    public string KindWord => IsSession ? "Game" : IsNote ? "Note" : Kind == EntryKind.Problem ? "Problem" : "Change";
+    /// <summary>A start, shutdown or restart, if the owner turned those on. Shown on the timeline only, like a game session.</summary>
+    public bool IsPower { get; init; }
+
+    public string KindWord => IsSession ? "Game" : IsPower ? PowerView.KindWord : IsNote ? "Note" : Kind == EntryKind.Problem ? "Problem" : "Change";
 }
 
 /// <summary>When a change was made, relative to the problems it is being weighed against.</summary>
@@ -112,10 +115,14 @@ static partial class Timeline
     /// The rows the timeline lists, given which kinds are ticked. A note is the owner's own, and
     /// goes by its own tick-box although it counts as a change everywhere else.
     /// </summary>
-    public static List<Row> Ticked(IEnumerable<Row> rows, IEnumerable<Row> sessionRows, bool problems, bool changes, bool notes, bool sessions)
+    public static List<Row> Ticked(IEnumerable<Row> rows, IEnumerable<Row> sessionRows, IEnumerable<Row> powerRows,
+        bool problems, bool changes, bool notes, bool sessions, bool power)
     {
         var kept = rows.Where(r => r.IsNote ? notes : r.Kind == EntryKind.Problem ? problems : changes);
-        return sessions ? ReadingsView.WithSessions(kept, sessionRows) : kept.ToList();
+        // Sessions and starts and shutdowns are slotted in by time. A stable sort, so the logbook's own rows keep their order.
+        if (sessions) kept = kept.Concat(sessionRows);
+        if (power) kept = kept.Concat(powerRows);
+        return sessions || power ? kept.OrderByDescending(r => r.TimeUtc).ToList() : kept.ToList();
     }
 
     /// <summary>The version a driver entry says the driver changed to: "... from 1.0 to 2.0 (3 devices)" gives 2.0.</summary>

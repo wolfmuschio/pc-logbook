@@ -15,6 +15,9 @@ PC logbook is built to be easy to trust, and the list of what it does is short o
   session times and readings from the folder you choose. It is off by default, the folder is
   never searched for or suggested, and nothing is stored until you have seen what was found
   and said yes. See "Readings from gamestats" below.
+- **Reads when Windows started, shut down and restarted only if you turn that on.** Three kinds
+  of record from the System log. The user name and PC name those records carry are not kept,
+  and the rows go into an export only if you tick them there.
 - **Never:** uses the network, asks for admin rights, installs a driver or service, runs another
   program, or reads serial numbers.
 - **The PC's name and your user name are never stored.** The app asks Windows for them for one

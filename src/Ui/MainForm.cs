@@ -44,6 +44,8 @@ sealed class MainForm : Form
     readonly CheckBox showNotes = Shows("My &notes");
     /// <summary>Only there when game sessions have been copied from gamestats.</summary>
     readonly CheckBox showSessions = Shows("Ga&me sessions");
+    /// <summary>Only there when starts and shutdowns have been recorded, which the owner has to turn on.</summary>
+    readonly CheckBox showPower = Shows("Starts and shut&downs");
     static CheckBox Shows(string text) => new() { Text = text, Checked = true, AutoSize = true, Margin = new Padding(3, 6, 3, 3) };
     readonly CheckBox showHidden = new() { Text = "Show &hidden entries", AutoSize = true, Margin = new Padding(12, 6, 3, 3) };
     readonly TextBox detail = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.None, BackColor = SystemColors.Window, TabStop = false };
@@ -54,6 +56,8 @@ sealed class MainForm : Form
 
     // Readings copied from gamestats, if the owner turned that on.
     List<ImportedSession> sessions = [];
+    // Starts, shutdowns and restarts, if the owner turned those on.
+    List<PowerEvent> powerEvents = [];
     Dictionary<string, ProblemReadings> readingsByProblem = [];
 
     // What changed before this?
@@ -124,9 +128,9 @@ sealed class MainForm : Form
         add.Click += (_, _) => AddNote();
         var check = new Button { Text = "&Check the PC again now", AutoSize = true };
         check.Click += (_, _) => CheckAgain();
-        CheckBox[] kinds = [showProblems, showChanges, showNotes, showSessions];
+        CheckBox[] kinds = [showProblems, showChanges, showNotes, showSessions, showPower];
         foreach (var kind in kinds) kind.CheckedChanged += (_, _) => Reload(SelectedId());
-        showSessions.Visible = false;
+        showSessions.Visible = showPower.Visible = false;
         showHidden.CheckedChanged += (_, _) => Reload(SelectedId());
 
         var bar = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, Padding = new Padding(3) };
@@ -137,7 +141,7 @@ sealed class MainForm : Form
             if (!Read(() => pc = store.LoadSnapshot()?.Items)) return;
             var exportNames = false;
             if (!Read(() => exportNames = new ReadingsStore(store).LoadSettings().ExportNames)) return;
-            using var dialog = new ExportDialog(all, pc, zone, now, Export.NamesHere(), readingsByProblem, exportNames);
+            using var dialog = new ExportDialog(all, pc, zone, now, Export.NamesHere(), readingsByProblem, exportNames, PowerView.Rows(powerEvents));
             dialog.ShowDialog(this);
         };
         bar.Controls.Add(add);
@@ -152,6 +156,15 @@ sealed class MainForm : Form
             Reload(SelectedId());
         };
         if (!madeUp) bar.Controls.Add(readings);
+        // Not on the made-up PC either: turning it on reads this PC's log.
+        var power = new Button { Text = "&Starts and shutdowns…", AutoSize = true };
+        power.Click += (_, _) =>
+        {
+            using var dialog = new PowerDialog(store, zone);
+            dialog.ShowDialog(this);
+            Reload(SelectedId());
+        };
+        if (!madeUp) bar.Controls.Add(power);
         bar.Controls.Add(new Label { Text = "Show:", AutoSize = true, Margin = new Padding(18, 7, 3, 3) });
         bar.Controls.AddRange(kinds);
         bar.Controls.Add(showHidden);
@@ -258,15 +271,17 @@ sealed class MainForm : Form
                 var readings = new ReadingsStore(store);
                 sessions = readings.LoadSessions();
                 windows = readings.LoadWindows();
+                powerEvents = new PowerStore(store).Load();
             })) return;
         readingsByProblem = ReadingsView.ByProblem(sessions, windows);
         all = Timeline.Build(entries, notes, marks, includeHidden: false, zone);
         var shown = showHidden.Checked ? Timeline.Build(entries, notes, marks, includeHidden: true, zone) : all;
-        // Game sessions copied from gamestats are slotted in by time. They are not in `all`, so no count,
-        // comparison or export sees them.
+        // Game sessions copied from gamestats, and starts and shutdowns, are slotted in by time. They are not
+        // in `all`, so no count or comparison sees them.
         showSessions.Visible = sessions.Count > 0;
-        shown = Timeline.Ticked(shown, ReadingsView.SessionRows(sessions, zone),
-            showProblems.Checked, showChanges.Checked, showNotes.Checked, showSessions.Checked);
+        showPower.Visible = powerEvents.Count > 0;
+        shown = Timeline.Ticked(shown, ReadingsView.SessionRows(sessions, zone), PowerView.Rows(powerEvents),
+            showProblems.Checked, showChanges.Checked, showNotes.Checked, showSessions.Checked, showPower.Checked);
 
         filling = true;
         list.BeginUpdate();
@@ -347,6 +362,21 @@ sealed class MainForm : Form
                 "It is shown here for context only. It isn't counted as a change or a problem, and it isn't in exports.",
             ]);
             return; // nothing to do with a session: it can't be hidden, annotated or compared
+        }
+
+        if (row.IsPower)
+        {
+            var words = new List<string>
+            {
+                row.Title,
+                $"{row.KindWord}  ·  {row.Category}  ·  {Timeline.Local(row.TimeUtc, zone).ToString("dddd d MMMM yyyy, HH:mm:ss", CultureInfo.InvariantCulture)}",
+                "",
+            };
+            if (row.Detail is not null) { words.Add(row.Detail); words.Add(""); }
+            words.Add("From Windows' own log, read because you turned on starts and shutdowns.");
+            words.Add("It is shown here for context only. It isn't counted as a change or a problem, and it is left out of exports unless you tick it there.");
+            detail.Text = string.Join(Environment.NewLine, words);
+            return; // nothing to do with one of these: it can't be hidden, annotated or compared
         }
 
         var lines = new List<string>
